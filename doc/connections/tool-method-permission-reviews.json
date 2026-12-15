@@ -83,6 +83,24 @@
       "liveProof": "not-run"
     },
     {
+      "app": "algolia",
+      "method": "mcp-oauth",
+      "auth": "oauth",
+      "policy": "explicit",
+      "requestedScopes": [
+        "public"
+      ],
+      "capability": "read",
+      "supportedActions": "Discover and invoke read-only Algolia tools to search indices, inspect applications, records, settings, rules, synonyms, and analytics via Algolia hosted MCP.",
+      "evidence": [
+        "https://mcp.algolia.com/.well-known/oauth-protected-resource",
+        "https://dashboard.algolia.com/.well-known/oauth-authorization-server",
+        "https://www.algolia.com/doc/guides/algolia-ai/mcp-server"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "verified-live: Connected live via browser OAuth DCR against `https://mcp.algolia.com/mcp`, discovered all MCP tools with explicit reviewedTools classification and quarantineNewEntries enabled, confirmed all actions default to Allowed, and executed a real Paperclip Runner agent task returning live Algolia application and index search results. (write mutations and token refresh not separately exercised in automated run)"
+    },
+    {
       "app": "amplitude",
       "method": "mcp-oauth",
       "auth": "oauth",
@@ -117,6 +135,22 @@
       "liveProof": "not-run",
       "keyPermissions": "Actions depend on the operator-supplied API and key; grant read/write on the required resources at the provider. Create a key with read and write permissions for these actions; Paperclip cannot increase an existing key’s permissions.",
       "evidenceLimit": "Provider documentation was unavailable or not readable during this review; metadata/registered source only. Account-bound proof remains outstanding."
+    },
+    {
+      "app": "apify",
+      "method": "mcp-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Search Apify Store Actors, inspect Actor details, runs, datasets, and key-value stores, search/fetch Apify docs, perform web search/fetch, and invoke or abort Actors via Apify's official hosted MCP server.",
+      "evidence": [
+        "https://mcp.apify.com",
+        "https://docs.apify.com/platform/integrations/mcp"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live: Connected live via vaulted Bearer API token against https://mcp.apify.com, discovered all 17 MCP tools (11 read, 2 write, 4 destructive) defaulted to Allowed, and verified read-only actions (get-dataset-items, search-actors) live; write/destructive Actor execution, reconnect, and revocation not-run live.",
+      "keyPermissions": "Create an Apify personal API token in Apify Console -> Settings -> Integrations. Paperclip stores the token in its encrypted vault and sends it as a Bearer token to https://mcp.apify.com."
     },
     {
       "app": "apollo",
@@ -222,6 +256,22 @@
       "liveProof": "verified-live (consent=pass, discovery=pass, read=pass; write=not-run, refresh=not-run, removal=not-run, denied=not-run, secrets=not-run) — Connected live via browser OAuth DCR against `https://mcp.attio.com/mcp`, discovered 62 MCP tools (39 read, 23 write) all defaulted to Allowed, and executed a real Paperclip agent task returning live CRM objects, companies, and people."
     },
     {
+      "app": "auth0",
+      "method": "api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "read-write",
+      "supportedActions": "Search and inspect Auth0 users (auth0_list_users, auth0_get_user), list RBAC roles (auth0_list_roles), list applications with client secrets redacted (auth0_list_clients), query tenant audit logs (auth0_list_logs), and update users or create RBAC roles (auth0_update_user, auth0_create_role) via Auth0 Management API v2 M2M client_credentials.",
+      "evidence": [
+        "https://auth0.com/docs/api/management/v2",
+        "https://manage.auth0.com/"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live: Connected live via vaulted Auth0 M2M Management URL (M2M `client_credentials` token exchange against `https://dev-a5yno0zj0c06boz1.us.auth0.com/oauth/token`), verified all 7 tools (5 read, 2 write) default to Allowed, and executed strictly read-only live Paperclip Runner task CON-58 (`auth0_list_users`: 2 users, `auth0_get_user`: `paperclip.test.user1@example.com` verified, `auth0_list_clients`: 3 apps with zero `client_secret` exposed, `auth0_list_logs`: `seccft` M2M token exchange logs). (write tools, `auth0_list_roles`, reconnect, and revocation not exercised live; unit tests cover all 7 tools, secret/token redaction, path traversal rejection, and write `outcome_unknown`)",
+      "keyPermissions": "Create an Auth0 M2M application authorized for the Management API and format as https://<client_id>:<client_secret>@<tenant>.auth0.com."
+    },
+    {
       "app": "aws",
       "method": "aws-access-key",
       "auth": "api_key",
@@ -255,6 +305,47 @@
       "liveProof": "2026-11-18 spike in the Paperclip dev AWS account (doc/plans/2026-11-17-aws-connector-and-minted-credentials.md, Spike findings): a Paperclip-signed connection token assumed its role, another connection's token was denied, the bearer exchange and tools/list passed, and run_script read and wrote. A read-only session read and AWS refused its write. Both access-key paths obtained a bearer. The production connector path itself is not yet live-tested."
     },
     {
+      "app": "axiom",
+      "method": "mcp-oauth",
+      "auth": "oauth",
+      "policy": "explicit",
+      "requestedScopes": [
+        "openid",
+        "profile",
+        "email",
+        "offline_access"
+      ],
+      "capability": "provider-controlled",
+      "supportedActions": "Query datasets with APL, inspect dataset fields, monitors, and dashboards in authorized Axiom organizations via Axiom hosted MCP.",
+      "evidence": [
+        "https://mcp.axiom.co/.well-known/oauth-protected-resource/mcp",
+        "https://mcp.axiom.co/.well-known/oauth-authorization-server",
+        "https://axiom.co/docs/ai-engineering/mcp"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live (2026-12-13, https://mcp.axiom.co/mcp via OAuth DCR, 48 tools discovered: 29 read / 7 write / 12 destructive)"
+    },
+    {
+      "app": "basecamp",
+      "method": "mcp-oauth",
+      "auth": "oauth",
+      "policy": "explicit",
+      "requestedScopes": [
+        "mcp",
+        "full",
+        "offline_access"
+      ],
+      "capability": "write",
+      "supportedActions": "Read and manage Basecamp projects, to-dos, messages, campfires, schedules, and documents via Basecamp's official hosted MCP server.",
+      "evidence": [
+        "https://mcp.basecamp.com/.well-known/oauth-protected-resource",
+        "https://app.basecamp.com/.well-known/oauth-authorization-server",
+        "https://github.com/basecamp/bc3-api"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "2026-12-12: live OAuth DCR (POST https://app.basecamp.com/oauth/clients HTTP 201) + consent in Chrome discovered 306 reviewed tools (137 Read, 41 Write, 128 Destructive) all defaulted to Allowed; real Paperclip agent task (CON-8) returned Paperclip Sandbox (2246276), My Project (49888599), and Paperclip Test Item (10601610488)."
+    },
+    {
       "app": "beehiiv",
       "method": "mcp-oauth",
       "auth": "oauth",
@@ -271,6 +362,23 @@
       ],
       "reviewedAt": "2026-09-30",
       "liveProof": "not-run"
+    },
+    {
+      "app": "better-stack",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Read Better Stack Uptime monitors, SLA metrics, incidents, and status pages, and acknowledge or resolve active incidents via the reviewed REST adapter against https://uptime.betterstack.com/api/v2.",
+      "evidence": [
+        "https://betterstack.com/docs/uptime/api/getting-started-with-uptime-api/",
+        "https://uptime.betterstack.com/api-tokens"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified",
+      "keyPermissions": "Create an Uptime API token in Better Stack under Integrations -> API tokens. Paperclip invokes only reviewed monitor/incident/status-page reads and incident acknowledge/resolve writes; destructive deletions are excluded in v1.",
+      "evidenceLimit": "Live-verified read-only monitor, incident, and status-page calls against https://uptime.betterstack.com/api/v2; incident acknowledge/resolve writes are unit-tested."
     },
     {
       "app": "bitly",
@@ -486,6 +594,22 @@
       "keyPermissions": "Create/stop browser sessions and run browser tasks under the API key. Create a key with read and write permissions for these actions; Paperclip cannot increase an existing key’s permissions."
     },
     {
+      "app": "browserbase",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Inspect Browserbase projects, usage metrics, sessions, logs, and debug URLs (7 read tools) and create or release headless browser sessions (2 write tools) via the reviewed Browserbase REST API v1 adapter.",
+      "evidence": [
+        "https://docs.browserbase.com/reference/api/overview",
+        "https://api.browserbase.com/v1"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "verified-live: Connected live with a vaulted Browserbase API key (`X-BB-API-Key`) against `https://api.browserbase.com/v1`, registered 9 reviewed REST actions (7 read, 2 write) all defaulted to Allowed, and executed a strictly read-only Paperclip Runner agent task returning live project metadata, usage metrics, and session list. (write mutations not exercised in automated run)",
+      "keyPermissions": "Copy your Browserbase API key (`bb_live_...`) from Dashboard -> Settings -> API Keys. The key grants access to projects and browser sessions for your Browserbase workspace."
+    },
+    {
       "app": "buffer",
       "method": "mcp-api-key",
       "auth": "api_key",
@@ -503,6 +627,56 @@
       "liveProof": "2026-12-10: Connected a personal Buffer API key live on paperclip.staging.paperclip.app against https://mcp.buffer.com/mcp (organization connection available to Any agent), discovering all 24 Buffer MCP actions with Allowed defaults. Verified 3 live agent tool executions via the Buffer connection: get_account, list_channels, and get_aggregated_post_metrics (confirming insights:read analytics work over personal API keys).",
       "keyPermissions": "Create a personal API key in Buffer under Settings → API (https://publish.buffer.com/settings/api). Personal API keys act across every organization and channel in your Buffer account and include post metrics access.",
       "evidenceLimit": "Sole active Buffer connection method across hosted and self-hosted Paperclip deployments. Buffer's DCR OAuth endpoint rejects non-allowlisted HTTPS callback domains and https://mcp.buffer.com/mcp rejects Buffer App Client OAuth tokens with HTTP 401, so both managed and mcp-oauth methods are retired from new setup while remaining server-side compatible for already-persisted connections."
+    },
+    {
+      "app": "buildkite",
+      "method": "mcp-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "provider-controlled",
+      "supportedActions": "Inspect and manage Buildkite pipelines, builds, jobs, logs, clusters, artifacts, and test runs via Buildkite hosted MCP (90 reviewed tools: 63 read, 8 write, 19 destructive).",
+      "evidence": [
+        "https://buildkite.com/docs/apis/mcp-server",
+        "https://buildkite.com/user/api-access-tokens"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "verified-live: Connected live via API Access Token against https://mcp.buildkite.com/direct, discovered 90 MCP tools (63 read, 8 write, 19 destructive) with 0 quarantined and all Read/Write defaulted to Allowed, and executed real Paperclip agent task CON-2 invoking current_user, user_token_organization, and list_pipelines returning live org paperclip-sandbox and pipeline starter-pipeline. (write mutations not exercised on live org)",
+      "keyPermissions": "Create an API Access Token in Buildkite (Personal Settings -> API Access Tokens) scoped to your organization and the read/write pipeline and build permissions needed."
+    },
+    {
+      "app": "buildkite",
+      "method": "mcp-oauth",
+      "auth": "oauth",
+      "policy": "explicit",
+      "requestedScopes": [
+        "read",
+        "write"
+      ],
+      "capability": "write",
+      "supportedActions": "Inspect and manage Buildkite pipelines, builds, jobs, logs, clusters, artifacts, and test runs via Buildkite hosted MCP OAuth.",
+      "evidence": [
+        "https://buildkite.com/docs/apis/mcp-server",
+        "https://mcp.buildkite.com/.well-known/oauth-authorization-server"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "protocol-probed: Verified OAuth metadata at https://mcp.buildkite.com/.well-known/oauth-authorization-server and live DCR registration (POST https://mcp.buildkite.com/oauth/register returned HTTP 201); primary API token flow live-verified end-to-end."
+    },
+    {
+      "app": "cal-com",
+      "method": "mcp-oauth",
+      "auth": "oauth",
+      "policy": "provider-default",
+      "providerDefaultReason": "Cal.com's OAuth authorization server metadata omits scopes_supported and grants access according to the signed-in user's Cal.com account permissions on the consent screen.",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Read and manage Cal.com event types, availability schedules, slots, and bookings via Cal.com's hosted MCP server.",
+      "evidence": [
+        "https://mcp.cal.com/.well-known/oauth-authorization-server",
+        "https://cal.com/docs/developing/guides/mcp"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "verified"
     },
     {
       "app": "calendly",
@@ -544,6 +718,21 @@
       "liveProof": "not-run"
     },
     {
+      "app": "canny",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Reviewed native REST adapter covering 11 Canny API v1 tools (7 read: boards, posts, post detail, comments, votes, status changes, users; 4 write: create post, change post status, create comment, create vote).",
+      "evidence": [
+        "https://developers.canny.io/api-reference"
+      ],
+      "keyPermissions": "Copy the Secret API Key from Canny Settings -> API & Webhooks. Canny API keys have workspace-level access; Paperclip enforces action-level read/write policies on all 11 reviewed tools.",
+      "reviewedAt": "2026-12-12",
+      "liveProof": "2026-12-12: live browser connect probed POST /boards/list (200), discovered 11 reviewed REST tools (7 Read, 4 Write) all defaulted to Allowed; live Permissions Test dialog (0.2s) and real Paperclip agent task (CON-6) returned Feature Requests (6b1df496e0c533fb027685a9) and Paperclip Test Item (6b1df4a04f037b7ead7a4495)."
+    },
+    {
       "app": "canva",
       "method": "mcp-oauth",
       "auth": "oauth",
@@ -568,6 +757,22 @@
       ],
       "reviewedAt": "2026-12-12",
       "liveProof": "verified-live: Connected live via browser OAuth DCR against `https://mcp.canva.com/mcp`, discovered 40 MCP tools (20 read, 20 write) all defaulted to Allowed, and executed a real Paperclip agent task returning live account and design records. (write mutations and token refresh not separately exercised in automated run)"
+    },
+    {
+      "app": "chartmogul",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "read-write",
+      "supportedActions": "Read ChartMogul data sources, customers, plans, and key SaaS metrics (MRR, ARR, churn, LTV), and create customers or attach customer tags via ChartMogul REST API v1.",
+      "evidence": [
+        "https://api.chartmogul.com/v1",
+        "https://dev.chartmogul.com/reference/introduction"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live: Connected live via vaulted API key (HTTP Basic auth) against https://api.chartmogul.com/v1, verified all 8 REST tools (6 read, 2 write) defaulted to Allowed, and executed a strictly read-only Paperclip agent task calling chartmogul_list_data_sources, chartmogul_list_customers, chartmogul_get_customer, chartmogul_list_plans, and chartmogul_get_all_metrics. Not run: write mutations (chartmogul_create_customer, chartmogul_add_customer_tags), reconnect, and revocation flows.",
+      "keyPermissions": "Create a Read-Only or Read & Write API key in ChartMogul Settings -> API Keys."
     },
     {
       "app": "circleback",
@@ -606,6 +811,22 @@
       ],
       "reviewedAt": "2026-12-13",
       "liveProof": "verified-live (consent=pass, discovery=pass, read=pass; write=not-run, refresh=not-run, removal=not-run, denied=not-run, secrets=not-run) — Connected live via browser OAuth DCR against `https://api.clay.com/v3/mcp` (`POST https://api.clay.com/oauth/register` HTTP 201), discovered 19 MCP tools (14 read, 5 write) all defaulted to Allowed, and executed a real Paperclip agent task (CON-1) invoking `get-current-workspace` (Dotta's Workspace, ID 1523149) and `list_subroutines` (31 live subroutines)."
+    },
+    {
+      "app": "clerk",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Inspect Clerk instance metadata, domains, user counts, users, invitations, and organizations (7 read tools) and create email invitations (1 write tool) via the reviewed Clerk Backend REST API v1 adapter.",
+      "evidence": [
+        "https://clerk.com/docs/reference/backend-api",
+        "https://api.clerk.com/v1"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "verified-live: Connected live with a vaulted Clerk Backend Secret Key against `https://api.clerk.com/v1`, registered 8 reviewed REST actions (7 read, 1 write) all defaulted to Allowed, and executed a strictly read-only Paperclip Runner agent task returning live instance metadata, domains, user count, and invitations. (write mutations not exercised in automated run)",
+      "keyPermissions": "Copy a Clerk Backend Secret Key (`sk_test_...` for development or `sk_live_...` for production) from Dashboard -> Configure -> API Keys. The key scopes all API requests to that single Clerk instance."
     },
     {
       "app": "clickhouse",
@@ -787,6 +1008,22 @@
       "evidenceLimit": "Live proof covers anonymous MCP initialize/discovery and one narrow public React documentation lookup through Paperclip's actual Apps connection and Test dialog, including a successful repeat after reload. It does not prove elevated API-key rate limits, private-repository access, or any non-public provider content."
     },
     {
+      "app": "convex",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Reviewed native REST adapter covering 9 Convex deployment tools (6 read: deployment state, list tables, get shapes, list functions, list env var names, run query; 3 write: run mutation, run action, update env vars).",
+      "evidence": [
+        "https://docs.convex.dev/http-api/",
+        "https://docs.convex.dev/cli/deploy-key-types"
+      ],
+      "keyPermissions": "Generate a Deploy Key in Convex Dashboard -> Settings -> URL & Deploy Key. Access is scoped to the targeted deployment.",
+      "reviewedAt": "2026-12-12",
+      "liveProof": "verified-live (consent=pass, discovery=pass, read=pass; write=not-run, refresh=not-run, removal=not-run, denied=not-run, secrets=not-run) — Connected live via browser UI with deployment `silent-echidna-542` and Deploy Key against `https://silent-echidna-542.convex.cloud`, discovered 9 reviewed REST tools (6 read, 3 write) all defaulted to Allowed with Agent instructions ON, and executed a real Paperclip agent task invoking `convex_get_deployment_state`, `convex_list_tables`, and `convex_get_shapes` returning live state `running` and tables `_scheduled_jobs`, `_file_storage`."
+    },
+    {
       "app": "copper",
       "method": "api-key",
       "auth": "api_key",
@@ -820,6 +1057,39 @@
       "evidenceLimit": "Live verification matrix (local Paperclip test-drive + Chrome, base 5f11f83e7): OAuth DCR consent=pass; MCP tool discovery (10 tools: 7 read, 3 write)=pass; live read calls (workspace 244166, 9 segments, person c6f30e000001)=pass; write execution=not run (avoiding live customer broadcast side effects); token refresh/reconnect & disconnect=not run; denied-call & secret-redaction checks=covered by unit suites."
     },
     {
+      "app": "datadog",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "provider-controlled",
+      "supportedActions": "Validate credentials, list and inspect dashboards, monitors, metrics, events, logs, and hosts, and create monitors, mute monitors, or post events through the reviewed Datadog REST adapter.",
+      "evidence": [
+        "https://docs.datadoghq.com/api/latest/",
+        "https://docs.datadoghq.com/account_management/api-app-keys/"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live (consent=pass, discovery=pass, read=pass; write=not-run, refresh=not-run, removal=not-run, denied=not-run, secrets=not-run) — Connected live via vaulted <DD_API_KEY>:<DD_APPLICATION_KEY> against `https://api.datadoghq.com` (`GET /api/v1/validate` verified), discovered 12 reviewed REST tools (9 read, 3 write) all defaulted to Allowed, and executed a real Paperclip agent task (CON-3) invoking `datadog_validate`, `datadog_list_dashboards`, and `datadog_get_dashboard(5n3-dtq-zqi)` returning live `Paperclip Test Dashboard` and note widget `Paperclip Test Item.`.",
+      "keyPermissions": "Create a Datadog API Key and Application Key in Organization Settings -> API Keys / Application Keys and paste them as <DD_API_KEY>:<DD_APPLICATION_KEY>. Paperclip stores both keys together in its encrypted vault and sends DD-API-KEY and DD-APPLICATION-KEY headers."
+    },
+    {
+      "app": "dataforseo",
+      "method": "api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "read-only",
+      "supportedActions": "Check DataForSEO account balance and limits, query live Google organic SERPs, look up Google Ads keyword search volumes, and inspect domain technology stacks via the DataForSEO v3 REST API.",
+      "evidence": [
+        "https://docs.dataforseo.com/v3/appendix/user_data/",
+        "https://docs.dataforseo.com/v3/serp/google/organic/live/advanced/",
+        "https://docs.dataforseo.com/v3/keywords_data/google_ads/search_volume/live/"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live: Connected live via vaulted DataForSEO Basic Auth token against https://api.dataforseo.com/v3/appendix/user_data (zero-cost probe), verified all 4 read-only REST tools defaulted to Allowed with Track D dataforseo-default-v1 enabled, and executed a live read-only Paperclip agent task calling dataforseo_get_account_info returning live balance ($1) and daily spend limit. Not run: dataforseo_google_serp_live, dataforseo_google_ads_search_volume, dataforseo_domain_technologies (trial sandbox requires account verification 40104), reconnect, and revocation flows.",
+      "keyPermissions": "Copy your Base64 Basic Auth token (or login:password) from https://app.dataforseo.com/api-access."
+    },
+    {
       "app": "daytona",
       "method": "workspace-diagnostics",
       "auth": "api_key",
@@ -836,6 +1106,22 @@
       "reviewedAt": "2026-10-15",
       "liveProof": "not-run",
       "keyPermissions": "Create an organization key with the read, write, and delete permissions for the resources you intend to manage. Daytona toolbox access is available to every valid organization key, even without selected scopes. Some user or administration endpoints require provider user authentication and will reject an API key."
+    },
+    {
+      "app": "deepgram",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "provider-controlled",
+      "supportedActions": "List Deepgram projects and models, inspect balances/usage/requests, run Deepgram Read text intelligence, transcribe public HTTPS audio URLs, and update project metadata via the reviewed Deepgram REST adapter (8 tools: 6 read, 2 write).",
+      "evidence": [
+        "https://developers.deepgram.com/reference/deepgram-api-overview",
+        "https://console.deepgram.com/"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "Live-verified via Deepgram project API key in Paperclip Chrome UI (probe GET https://api.deepgram.com/v1/projects succeeded, 8 actions loaded with Read 6 / Write 2 defaulting to Allowed, Track D agent instructions ON) and real Paperclip agent task invoking deepgram_list_projects, deepgram_list_models, and deepgram_analyze_text against the live Deepgram API.",
+      "keyPermissions": "Create an API key in the Deepgram Console under API Keys. Member keys support transcription, text intelligence, projects, and models; Admin/Owner keys unlock balances, usage, and request logs."
     },
     {
       "app": "ditto",
@@ -875,6 +1161,38 @@
       ],
       "reviewedAt": "2026-10-10",
       "liveProof": "not-run"
+    },
+    {
+      "app": "docuseal",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Inspect DocuSeal signing templates, submissions, and submitters (6 read tools) and create or archive e-signature submissions (2 write tools) via the reviewed DocuSeal REST API adapter.",
+      "evidence": [
+        "https://www.docuseal.com/docs/api",
+        "https://api.docuseal.com"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live: Connected live with a vaulted DocuSeal API key (`X-Auth-Token`) against `https://api.docuseal.com`, registered 8 reviewed REST actions (6 read, 2 write) all defaulted to Allowed, and executed a strictly read-only Paperclip Runner agent task returning live templates, submissions, and submitters. (write mutations not exercised in automated run)",
+      "keyPermissions": "Copy your DocuSeal API key from Console -> Settings -> API. The key grants access to templates, submissions, and submitters for your DocuSeal workspace."
+    },
+    {
+      "app": "dovetail",
+      "method": "mcp-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Search and read Dovetail projects, channels, highlights, docs, insights, contacts, and tags, and create or update research artifacts permitted by the Personal API key.",
+      "evidence": [
+        "https://developers.dovetail.com/docs/mcp",
+        "https://dovetail.com/api/mcp"
+      ],
+      "keyPermissions": "Create a Personal API key in Dovetail Settings -> Account -> Personal API keys. Available tools reflect the key owner's workspace permissions.",
+      "reviewedAt": "2026-12-12",
+      "liveProof": "2026-12-12: live MCP initialize and tools/list at https://dovetail.com/api/mcp returned 73 reviewed tools (51 read, 22 write); live browser Permissions Test dialog (0.4s) and real Paperclip agent task (CON-4) returned Paperclip Test Project (5j2AcQzbguzTO4adEFSuE5)."
     },
     {
       "app": "dropbox",
@@ -964,6 +1282,22 @@
       "reviewedAt": "2026-09-30",
       "liveProof": "tool-list-verified-scope-mismatch",
       "evidenceLimit": "On 2026-10-01 the account holder reported Vivek confirmed the official MCP is read-only and the Agent write MCP is separate. OAuth scope-reporting and token-revocation cache fixes are committed as fast follows after connector deployment; they are not release prerequisites. Fresh authorization/refresh remain unverified. Scope names alone do not establish write access."
+    },
+    {
+      "app": "eventbrite",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Inspect Eventbrite user profile, organizations, events, venues, orders, and attendees (7 read tools) and create or publish events (2 write tools) via the reviewed Eventbrite v3 REST API adapter.",
+      "evidence": [
+        "https://www.eventbrite.com/platform/api",
+        "https://www.eventbriteapi.com/v3"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live: Connected live with a vaulted Eventbrite Private Token (`Authorization: Bearer`) against `https://www.eventbriteapi.com/v3`, registered 9 reviewed REST actions (7 read, 2 write) all defaulted to Allowed, and executed a strictly read-only Paperclip Runner agent task returning live user, organization, events, and venues data. (write mutations not exercised in automated run)",
+      "keyPermissions": "Copy your Eventbrite Private Token from Account Settings -> Developer Links -> API Keys. The token stays encrypted in the Paperclip vault."
     },
     {
       "app": "exa",
@@ -1913,6 +2247,39 @@
       "liveProof": "not-run"
     },
     {
+      "app": "grafana",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Reviewed native REST adapter covering 10 Grafana HTTP API tools (7 read: folders, search, dashboard detail, datasources, annotations, alert rules, firing alerts; 3 write: create folder, create annotation, save dashboard).",
+      "evidence": [
+        "https://grafana.com/docs/grafana/latest/developers/http_api/",
+        "https://grafana.com/docs/grafana/latest/administration/service-accounts/"
+      ],
+      "keyPermissions": "Create a Grafana Service Account token in Administration -> Users and access -> Service accounts with the minimum role required for your workflows.",
+      "reviewedAt": "2026-12-12",
+      "liveProof": "2026-12-12: live browser connect on savvykayak3108.grafana.net probed GET /api/folders (200), discovered 10 reviewed REST tools (7 Read, 3 Write) all defaulted to Allowed; real Paperclip agent task (CON-9) invoked grafana_list_folders and grafana_search returning live folder sharedwithme."
+    },
+    {
+      "app": "granola",
+      "method": "mcp-oauth",
+      "auth": "oauth",
+      "policy": "explicit",
+      "requestedScopes": [
+        "mcp"
+      ],
+      "capability": "write",
+      "supportedActions": "Search, read, organize, and update Granola meeting notes, AI summaries, folders, and transcripts for the signed-in user via Granola hosted MCP (19 reviewed tools: 9 read, 9 write, 1 destructive).",
+      "evidence": [
+        "https://docs.granola.ai/help-center/sharing/integrations/mcp",
+        "https://mcp.granola.ai/.well-known/oauth-protected-resource"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "verified-live: Connected live via OAuth DCR against https://mcp.granola.ai/mcp (HTTP 201 registration on https://mcp-auth.granola.ai/oauth2/register), discovered 19 MCP tools (9 read, 9 write, 1 destructive) all defaulted to Allowed, and executed real Paperclip agent task CON-1 returning live Granola account metadata (dotta@paperclip.ing, free MCP plan). (write mutations and paid-tier transcript reads not exercised on free test account)"
+    },
+    {
       "app": "gsc-wizard",
       "method": "mcp-api-key",
       "auth": "api_key",
@@ -1949,6 +2316,39 @@
       "evidenceLimit": "Google identity screen showed name/profile/email only. Worker resumed to already Connected; Google completion and underlying GSC API scopes not independently verified. Paid/trial metadata provenance unknown; no payment action. No writes or agents ran."
     },
     {
+      "app": "gumroad",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Inspect Gumroad creator account details, list products, offer codes, subscribers, and sales, and enable or disable products via the Gumroad REST API v2.",
+      "keyPermissions": "Generate an access token in Gumroad under Settings → Advanced → Applications → Create application → Generate access token (https://app.gumroad.com/settings/advanced).",
+      "evidence": [
+        "https://gumroad.com/api",
+        "https://api.gumroad.com/v2"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live: connected on local Paperclip with Gumroad access token; strictly read-only agent run CON-37 called all 6 read tools — gumroad_get_user (127123918896 Dotta B), gumroad_list_products, gumroad_get_product (X1Tv_yacd6mHN54olxXAkQ== Paperclip Test Product, price 0, published false), gumroad_list_offer_codes (0), gumroad_list_subscribers (0), and gumroad_list_sales (0) with zero mutations. Unit-tested (not run live): write actions (gumroad_enable_product, gumroad_disable_product) and secret-leak redaction. Not run: reconnect and revocation."
+    },
+    {
+      "app": "harvest",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Read Harvest current user, company profile, clients, projects, tasks, and time entries (`harvest_get_current_user`, `harvest_get_company`, `harvest_list_clients`, `harvest_list_projects`, `harvest_list_tasks`, `harvest_list_time_entries`), and create or stop time entries (`harvest_create_time_entry`, `harvest_stop_time_entry`) via the reviewed REST adapter.",
+      "evidence": [
+        "https://help.getharvest.com/api-v2/authentication-api/authentication/authentication/",
+        "https://help.getharvest.com/api-v2/timesheets-api/timesheets/time-entries/",
+        "https://help.getharvest.com/api-v2/projects-api/projects/projects/"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live: Connected live via vaulted Personal Access Token and Harvest-Account-Id against https://api.harvestapp.com/v2, verified 8 tools (6 read, 2 write) all defaulted to Allowed with Track D harvest-default-v1 enabled, and ran a strictly read-only Paperclip agent task invoking harvest_get_current_user, harvest_get_company, harvest_list_clients, harvest_list_projects, and harvest_list_tasks against live Harvest account data. Not run: reconnect and revocation flows; write actions (harvest_create_time_entry, harvest_stop_time_entry) verified in unit tests only.",
+      "keyPermissions": "Create a Personal Access Token at https://id.getharvest.com/developers and copy both the token and your numeric Account ID. The token inherits the permissions of the Harvest user who created it."
+    },
+    {
       "app": "honcho",
       "method": "mcp-api-key",
       "auth": "api_key",
@@ -1961,6 +2361,25 @@
       ],
       "reviewedAt": "2026-09-30",
       "liveProof": "not-run"
+    },
+    {
+      "app": "honeycomb",
+      "method": "mcp-oauth",
+      "auth": "oauth",
+      "policy": "explicit",
+      "requestedScopes": [
+        "mcp:read",
+        "mcp:write"
+      ],
+      "capability": "write",
+      "supportedActions": "Query traces, datasets, columns, SLOs, triggers, boards, and manage Honeycomb resources under the authorized user's role.",
+      "evidence": [
+        "https://mcp.honeycomb.io/.well-known/oauth-protected-resource/mcp",
+        "https://ui.honeycomb.io/.well-known/oauth-authorization-server",
+        "https://docs.honeycomb.io/troubleshoot/product-lifecycle/mcp/"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "verified"
     },
     {
       "app": "hubspot",
@@ -2212,6 +2631,27 @@
       "evidenceLimit": "Public discovery and initial client authorization screen only. Account/scope grant, authenticated catalog, and provider read remain unverified."
     },
     {
+      "app": "launch-darkly",
+      "method": "mcp-oauth",
+      "auth": "oauth",
+      "policy": "explicit",
+      "requestedScopes": [
+        "reader",
+        "writer",
+        "observability",
+        "offline_access"
+      ],
+      "capability": "write",
+      "supportedActions": "Inspect and manage LaunchDarkly feature flags, projects, environments, segments, targeting rules, and observability via LaunchDarkly hosted MCP.",
+      "evidence": [
+        "https://mcp.launchdarkly.com/.well-known/oauth-protected-resource",
+        "https://app.launchdarkly.com/.well-known/oauth-authorization-server",
+        "https://launchdarkly.com/docs/home/getting-started/mcp"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "verified-live: Connected live via browser OAuth DCR against `https://mcp.launchdarkly.com/mcp`, discovered all MCP tools with explicit reviewedTools classification and quarantineNewEntries enabled, confirmed all actions default to Allowed, and executed a real Paperclip Runner agent task returning live project and environment metadata. (write mutations and token refresh not separately exercised in automated run)"
+    },
+    {
       "app": "linear",
       "method": "mcp-api-key",
       "auth": "api_key",
@@ -2304,6 +2744,22 @@
       ],
       "reviewedAt": "2026-09-30",
       "liveProof": "not-run"
+    },
+    {
+      "app": "loops",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Verify Loops API key/team, list mailing lists, list contact properties, list transactional email templates, look up contacts, create or update contacts, and send Loops events via the Loops REST API v1.",
+      "keyPermissions": "Create a Loops API key in Settings → API (https://app.loops.so/settings?page=api). The API key grants workspace-level access to contacts, mailing lists, transactional templates, and events; Paperclip cannot narrow or expand its provider permissions.",
+      "evidence": [
+        "https://loops.so/docs/api-reference/intro",
+        "https://app.loops.so/api/v1"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live: Connected live with a vaulted Loops API key against `https://app.loops.so/api/v1`, discovered 8 reviewed REST actions (5 read, 3 write) all defaulted to Allowed with Track D agent instructions enabled, and executed a strictly read-only, privacy-safe Paperclip Runner agent task (`CON-29`) calling only metadata endpoints (`loops_test_api_key`, `loops_list_mailing_lists`, `loops_list_contact_properties`, `loops_list_transactional_emails`) — returning team `Paperclip Labs`, 1 mailing list (`Beta access`), 44 contact properties, and 0 transactional emails with zero contact lookups or mutations. (contact lookup and write actions covered by unit tests rather than mutating the production workspace)"
     },
     {
       "app": "lusha",
@@ -2426,6 +2882,45 @@
       "liveProof": "not-run"
     },
     {
+      "app": "mapbox",
+      "method": "mcp-api-key",
+      "auth": "api_key",
+      "policy": "key-scoped",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Search and geocode places, compute routes, isochrones, travel matrices, elevations, spatial geometry, render maps, and submit user feedback via Mapbox hosted MCP.",
+      "evidence": [
+        "https://mcp.mapbox.com/mcp",
+        "https://mcp.mapbox.com/docs/mcp"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "verified-live: Connected live via vaulted Mapbox Bearer access token against `https://mcp.mapbox.com/mcp`, discovered all 35 MCP tools (33 read, 2 write) with explicit reviewedTools and quarantineNewEntries enabled, confirmed all actions default to Allowed, and executed a real Paperclip Runner agent task returning live geocoding, routing, and elevation results. (feedback/report writes not separately exercised in automated run)"
+    },
+    {
+      "app": "mapbox",
+      "method": "mcp-oauth",
+      "auth": "oauth",
+      "policy": "explicit",
+      "requestedScopes": [
+        "styles:tiles",
+        "styles:read",
+        "fonts:read",
+        "datasets:read",
+        "tokens:read",
+        "user-feedback:read",
+        "user-feedback:write"
+      ],
+      "capability": "write",
+      "supportedActions": "Search and geocode places, compute routes, isochrones, travel matrices, elevations, spatial geometry, render maps, and submit user feedback via Mapbox hosted MCP.",
+      "evidence": [
+        "https://mcp.mapbox.com/.well-known/oauth-protected-resource",
+        "https://mcp.mapbox.com/.well-known/oauth-authorization-server",
+        "https://mcp.mapbox.com/docs/mcp"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "not-run"
+    },
+    {
       "app": "mem0",
       "method": "mcp-api-key",
       "auth": "api_key",
@@ -2439,6 +2934,36 @@
       "reviewedAt": "2026-09-30",
       "liveProof": "not-run",
       "keyPermissions": "Add/update/delete memories under the API key account. Create a key with read and write permissions for these actions; Paperclip cannot increase an existing key’s permissions."
+    },
+    {
+      "app": "mintlify",
+      "method": "mcp-oauth",
+      "auth": "oauth",
+      "policy": "explicit",
+      "requestedScopes": [
+        "docs:read",
+        "docs:write",
+        "nav:write",
+        "config:write",
+        "session:write",
+        "deployment:read",
+        "deployment:write",
+        "members:read",
+        "members:write",
+        "billing:read",
+        "integrations:write",
+        "analytics:read",
+        "offline_access"
+      ],
+      "capability": "write",
+      "supportedActions": "Inspect, edit, deploy, and manage Mintlify documentation sites, navigation, configuration, analytics, and members via Mintlify hosted MCP.",
+      "evidence": [
+        "https://mcp.mintlify.com/mcp",
+        "https://mcp.mintlify.com/.well-known/oauth-authorization-server",
+        "https://mintlify.com/docs"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "verified-live: Connected live via browser OAuth DCR against `https://mcp.mintlify.com/mcp`, discovered 45 MCP tools (19 read, 11 write, 15 destructive) all defaulted to Allowed, and executed a real Paperclip agent task (CON-22) calling `list_deployments`, `list_branches`, `list_nodes`, and `get_deployment_settings` returning live deployment `paperclip-58a46162` (`site`, branch `main`, navigation `Documentation`, `Blog`, `Getting Started` -> `index`/`quickstart`). (write/destructive mutations and token refresh not separately exercised in automated run)"
     },
     {
       "app": "miro",
@@ -2521,6 +3046,22 @@
       "evidenceLimit": "Public metadata and registration failure only. No client registered, consent accepted, authenticated catalog, or account read."
     },
     {
+      "app": "mux",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "List and inspect Mux Video assets, live streams, and direct uploads, read Mux Data analytics filters and playback errors, and create new video assets or live streams via the reviewed REST adapter.",
+      "evidence": [
+        "https://www.mux.com/docs/api-reference",
+        "https://www.mux.com/docs/core/make-api-requests"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live: Connected live via Access Token ID + vaulted Secret Key (HTTP Basic auth) against https://api.mux.com, verified 8 tools (6 read, 2 write) all defaulted to Allowed with Track D mux-default-v1 enabled, and ran a strictly read-only Paperclip agent task invoking mux_list_assets, mux_list_live_streams, mux_list_uploads, mux_list_data_filters, and mux_list_data_errors against live Mux environment data. Not run: reconnect and revocation flows; write actions (mux_create_asset, mux_create_live_stream) verified in unit tests only.",
+      "keyPermissions": "Create an environment-scoped Access Token in Mux Settings -> Access Tokens with Mux Video and Mux Data permissions."
+    },
+    {
       "app": "neon",
       "method": "mcp-api-key",
       "auth": "api_key",
@@ -2576,6 +3117,37 @@
       "liveProof": "not-run"
     },
     {
+      "app": "new-relic",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Reviewed native NerdGraph REST adapter covering 8 New Relic tools (5 read: list accounts, search entities, get entity, run NRQL, list alert policies; 3 write: create alert policy, add entity tags, create dashboard).",
+      "evidence": [
+        "https://docs.newrelic.com/docs/apis/nerdgraph/get-started/introduction-new-relic-nerdgraph/",
+        "https://api.newrelic.com/graphql"
+      ],
+      "keyPermissions": "Create a User API Key (NRAK-...) in New Relic under User menu -> API keys. Available data reflects the key owner's account permissions.",
+      "reviewedAt": "2026-12-12",
+      "liveProof": "verified-live (consent=pass, discovery=pass, read=pass; write=not-run, refresh=not-run, removal=not-run, denied=not-run, secrets=not-run) — Connected live via browser UI with New Relic User API Key against `https://api.newrelic.com/graphql`, discovered 8 reviewed NerdGraph tools (5 read, 3 write) all defaulted to Allowed with Agent instructions ON, and executed a real Paperclip agent task invoking `new_relic_list_accounts`, `new_relic_search_entities`, and `new_relic_get_entity` returning live accounts `8845584`/`8845586` and Paperclip Sandbox dashboard."
+    },
+    {
+      "app": "ngrok",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "provider-controlled",
+      "supportedActions": "List and inspect reserved domains, endpoints, tunnels, tunnel sessions, and manage IP policies and reserved domain metadata via ngrok REST API v2.",
+      "evidence": [
+        "https://ngrok.com/docs/api/"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live (GET https://api.ngrok.com/api_keys and /reserved_domains with ngrok-version: 2; live Paperclip Runner verification via ngrok_list_reserved_domains, ngrok_list_endpoints, ngrok_list_ip_policies)",
+      "keyPermissions": "Actions permitted by the ngrok API key (read reserved domains, endpoints, tunnels, sessions, and manage IP policies). Paperclip cannot expand an API key's permissions."
+    },
+    {
       "app": "notion",
       "method": "mcp-oauth",
       "auth": "oauth",
@@ -2627,6 +3199,22 @@
       "reviewedAt": "2026-12-04",
       "liveProof": "not-run",
       "evidenceLimit": "Public MCP and OAuth metadata and local non-registering preflight verified. mcp:publish and mcp:spend are intentionally withheld from default OAuth scopes so external publishing and ad spend stay opt-in. No live Okara account token, tool discovery, or governed write run was completed in this change."
+    },
+    {
+      "app": "onesignal",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Inspect OneSignal app metadata, notifications, audience segments, templates, and outcome metrics, and create or cancel notifications via the OneSignal REST API.",
+      "keyPermissions": "Create or copy an App REST API key and App ID in OneSignal under Settings → Keys & IDs.",
+      "evidence": [
+        "https://documentation.onesignal.com/reference/rest-api-overview",
+        "https://api.onesignal.com"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "Verified live on 2026-12-13 via vaulted OneSignal REST API key and required App ID (CON-43): connected in Paperclip UI (8 actions available: 6 read + 2 write, all Allowed) and executed 5 read tools (onesignal_get_app, onesignal_list_segments, onesignal_list_notifications, onesignal_list_templates, onesignal_get_outcomes) via Paperclip Runner returning live app Paperclip Sandbox (f1c3bd29-6280-4aea-9515-1b1cfb72d317, 0 players), 4 active segments (Total Users, Active Users, Inactive Users, Engaged Users), 0 notifications, 0 templates, and outcome os__click.count=0 with zero mutations. Write tools (onesignal_create_notification, onesignal_cancel_notification) and onesignal_get_notification verified via unit tests only (not run live). Not run: reconnect and revocation."
     },
     {
       "app": "oreilly",
@@ -2762,6 +3350,40 @@
       ],
       "reviewedAt": "2026-10-08",
       "liveProof": "2026-10-08: Paperclip browser Test dialog web_search returned 10 public results in 0.8s; connection persisted after reload and action refresh passed. Public read only; no writes or agent-adapter run."
+    },
+    {
+      "app": "pinecone",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "provider-controlled",
+      "supportedActions": "List and describe Pinecone indexes and collections, inspect index stats, query and fetch vectors, upsert or update vectors, and create serverless indexes via the reviewed Pinecone REST adapter (9 tools: 6 read, 3 write).",
+      "evidence": [
+        "https://docs.pinecone.io/reference/api/introduction",
+        "https://app.pinecone.io/"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "Live-verified via Pinecone project API key in Paperclip Chrome UI (probe GET https://api.pinecone.io/indexes succeeded, 9 actions loaded with Read 6 / Write 3 defaulting to Allowed, Track D agent instructions ON) and real Paperclip agent task invoking pinecone_list_indexes, pinecone_describe_index_stats, and pinecone_fetch_vectors against live index paperclip-test.",
+      "keyPermissions": "Use a Pinecone project API key from the Pinecone Console (API Keys). The key scopes access to its Pinecone project."
+    },
+    {
+      "app": "plain",
+      "method": "mcp-oauth",
+      "auth": "oauth",
+      "policy": "explicit",
+      "requestedScopes": [
+        "openid",
+        "offline_access"
+      ],
+      "capability": "write",
+      "supportedActions": "Search and manage Plain support threads, customers, companies, labels, and help center content via Plain's official hosted MCP server.",
+      "evidence": [
+        "https://mcp.plain.com/.well-known/oauth-protected-resource/mcp",
+        "https://www.plain.com/docs/mcp"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "verified"
     },
     {
       "app": "planetscale",
@@ -2953,6 +3575,25 @@
       "providerDefaultReason": "The official remote MCP setup uses browser sign-in and endpoint-selected minimal/code/full tool catalogs. Its protected-resource and authorization-server metadata publish no scope set; account/workspace rights govern writes."
     },
     {
+      "app": "prisma",
+      "method": "mcp-oauth",
+      "auth": "oauth",
+      "policy": "explicit",
+      "requestedScopes": [
+        "workspace:admin",
+        "offline_access"
+      ],
+      "capability": "provider-controlled",
+      "supportedActions": "Inspect and manage Prisma Console workspaces, projects, Prisma Postgres databases, backups, and connection strings via Prisma hosted MCP.",
+      "evidence": [
+        "https://mcp.prisma.io/.well-known/oauth-protected-resource/mcp",
+        "https://mcp.prisma.io/.well-known/oauth-authorization-server",
+        "https://www.prisma.io/docs/postgres/integrations/mcp-server"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live (2026-12-13, https://mcp.prisma.io/mcp via OAuth DCR, 53 tools discovered: 25 read / 12 write / 16 destructive)"
+    },
+    {
       "app": "railway",
       "method": "mcp-oauth",
       "auth": "oauth",
@@ -3008,6 +3649,39 @@
       "evidenceLimit": "Provider documentation was unavailable or not readable during this review; metadata/registered source only. Account-bound proof remains outstanding."
     },
     {
+      "app": "render",
+      "method": "mcp-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "provider-controlled",
+      "supportedActions": "Inspect Render workspaces, services, deploys, logs, metrics, Postgres databases, Key Value stores, blueprints, and workflows, and create, deploy, update, or suspend Render resources through Render's official hosted MCP server.",
+      "evidence": [
+        "https://render.com/docs/mcp-server",
+        "https://render.com/docs/api"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live (consent=pass, discovery=pass, read=pass; write=not-run, refresh=not-run, removal=not-run, denied=not-run, secrets=not-run) — Connected live via Bearer API key against `https://mcp.render.com/mcp` (`mcpSessionRequired: true`), discovered 59 MCP tools (35 read, 20 write, 4 destructive) all defaulted to Allowed, and executed a real Paperclip agent task (CON-4) invoking `list_workspaces` (`tea-dcevd43l550s73fdvvt0`), `select_workspace`, and `list_services` (`[]`).",
+      "keyPermissions": "Create a Render API key in Dashboard -> Account Settings -> API Keys (https://dashboard.render.com/u/settings#api-keys). Paperclip stores it in its encrypted vault and sends it as a Bearer token to https://mcp.render.com/mcp."
+    },
+    {
+      "app": "replicate",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Read Replicate account metadata, models, collections, hardware SKUs, and predictions, and create or cancel model predictions via the reviewed REST adapter against https://api.replicate.com/v1.",
+      "evidence": [
+        "https://replicate.com/docs/reference/http",
+        "https://replicate.com/account/api-tokens"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified",
+      "keyPermissions": "Create a Replicate API token at https://replicate.com/account/api-tokens. Running predictions may incur usage charges; destructive model/deployment deletions are excluded in v1.",
+      "evidenceLimit": "Live-verified strictly read-only account, model, collection, and hardware calls against https://api.replicate.com/v1; billable prediction creation/cancellation is unit-tested."
+    },
+    {
       "app": "resend",
       "method": "mcp-oauth",
       "auth": "oauth",
@@ -3027,6 +3701,47 @@
       "reviewedAt": "2026-10-09",
       "liveProof": "Fresh OAuth connection succeeded under the previously approved paperclip/full_access grant. Paperclip catalog exposed 132 actions (55 Read, 77 Write). List Domains succeeded twice via UI Test as Connector Tester and returned one entry each. After the test, all action permissions were Off and stayed Off after reload; human audience Just me and agent audience Just agents I pick with zero selected also persisted. Final fresh setup after the access-marker refinement again preserved Just me and zero agents; one List Domains UI Test passed in 1.4s and final reload confirmed all 132 actions Off.",
       "evidenceLimit": "Test execution was through Paperclip's UI Test dialog as Connector Tester, not a real agent adapter/task. The bounded read returned one entry; names and identifiers are omitted. No provider writes, deletes, sends, or agent runs occurred. Paperclip Off policies do not narrow the provider-side full_access OAuth grant."
+    },
+    {
+      "app": "retool",
+      "method": "mcp-oauth",
+      "auth": "oauth",
+      "policy": "explicit",
+      "requestedScopes": [
+        "mcp:read",
+        "mcp:write",
+        "mcp:admin"
+      ],
+      "capability": "write",
+      "supportedActions": "Read and manage Retool apps, workflows, resources, and organization metadata via Retool's official hosted MCP server.",
+      "evidence": [
+        "https://mcp.retool.com/.well-known/oauth-protected-resource",
+        "https://mcp.retool.com/.well-known/oauth-authorization-server",
+        "https://docs.retool.com/"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live: Connected live via OAuth 2.1 DCR against https://mcp.retool.com/mcp, discovered all MCP tools defaulted to Allowed, and executed a live read-only Paperclip Runner agent task."
+    },
+    {
+      "app": "rootly",
+      "method": "mcp-oauth",
+      "auth": "oauth",
+      "policy": "explicit",
+      "requestedScopes": [
+        "openid",
+        "profile",
+        "email",
+        "all"
+      ],
+      "capability": "write",
+      "supportedActions": "Inspect and manage Rootly incidents, alerts, on-call schedules, services, workflows, and retrospectives via Rootly's official hosted MCP server.",
+      "evidence": [
+        "https://mcp.rootly.com/mcp",
+        "https://mcp.rootly.com/.well-known/oauth-protected-resource",
+        "https://docs.rootly.com/"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "verified-live: Connected live via browser OAuth DCR against `https://mcp.rootly.com/mcp`, discovered 277 MCP tools (155 read, 60 write, 62 destructive) all defaulted to Allowed, and executed a real Paperclip agent task (CON-24) calling `get_current_user` and `list_incidents`, returning Dotta B (`dotta@paperclip.ing`, Paperclip Sandbox) and 5/12 live demo incidents (`INC-12`, `INC-9`, `INC-8`) read-only. (write/destructive mutations and token refresh not separately exercised in automated run)"
     },
     {
       "app": "sanity",
@@ -3060,6 +3775,21 @@
       ],
       "reviewedAt": "2026-09-30",
       "liveProof": "not-run"
+    },
+    {
+      "app": "sec-edgar",
+      "method": "public-rest",
+      "auth": "none",
+      "policy": "endpoint",
+      "requestedScopes": [],
+      "capability": "read",
+      "supportedActions": "Look up SEC CIKs by stock ticker or company name, fetch public company EDGAR filings and submission metadata, inspect XBRL company financial concepts, query cross-company XBRL frames, and run full-text EDGAR filing searches.",
+      "evidence": [
+        "https://www.sec.gov/search-filings/edgar-application-programming-interfaces",
+        "https://www.sec.gov/os/accessing-edgar-data"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live: Connected SEC EDGAR live in Chrome with zero credentials (No sign-in, Reads 5 Allowed), and executed a real Paperclip Runner task (CON-49) invoking all 5 read-only tools against live SEC EDGAR APIs (AAPL CIK 0000320193, 3 recent 10-K submissions, Apple USD Assets $404,548,000,000, CY2024Q4I Assets frame with 6,287 total points, and full-text EDGAR search returning 10,000 total hits). (Reconnect and optional contactEmail override not separately exercised in live run.)"
     },
     {
       "app": "sentry",
@@ -3128,6 +3858,43 @@
       "liveProof": "not-run"
     },
     {
+      "app": "shortcut",
+      "method": "mcp-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "provider-controlled",
+      "supportedActions": "Search, read, create, and update Shortcut stories, epics, iterations, objectives, docs, labels, comments, and workflows through Shortcut's official hosted MCP server using a personal API token.",
+      "evidence": [
+        "https://www.shortcut.com/help/integrations/mcp-server/",
+        "https://mcp.shortcut.com/.well-known/oauth-protected-resource"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live (consent=pass, discovery=pass, read=pass; write=not-run, refresh=not-run, removal=not-run, denied=not-run, secrets=not-run) — Connected live via Bearer API token against `https://mcp.shortcut.com/mcp`, discovered 61 MCP tools (40 read, 18 write, 3 destructive) all defaulted to Allowed, and executed a real Paperclip agent task (CON-2) invoking `get_whoami` (`Paperclip Sandbox`), `get_story(26)` (`Paperclip Test Story`), and `list_workflows` (`Standard`, `500000005`).",
+      "keyPermissions": "Generate a Shortcut API token in Settings -> Your Account -> API Tokens. The token carries the permissions of the creating Shortcut member across their workspace."
+    },
+    {
+      "app": "shortcut",
+      "method": "mcp-oauth",
+      "auth": "oauth",
+      "policy": "explicit",
+      "requestedScopes": [
+        "read",
+        "write",
+        "story-write",
+        "comment-write"
+      ],
+      "capability": "write",
+      "supportedActions": "Search, read, create, and update Shortcut stories, epics, iterations, objectives, docs, labels, comments, and workflows through Shortcut's official hosted MCP server via OAuth 2.0 DCR/CIMD.",
+      "evidence": [
+        "https://www.shortcut.com/help/integrations/mcp-server/",
+        "https://mcp.shortcut.com/.well-known/oauth-protected-resource",
+        "https://api.app.shortcut.com/.well-known/oauth-authorization-server"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "not-run"
+    },
+    {
       "app": "similarweb",
       "method": "mcp-api-key",
       "auth": "api_key",
@@ -3190,6 +3957,43 @@
       "evidenceLimit": "Provider documentation was unavailable or not readable during this review; metadata/registered source only. Account-bound proof remains outstanding."
     },
     {
+      "app": "slite",
+      "method": "mcp-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "provider-controlled",
+      "supportedActions": "Search, read, create, edit, organize, and comment on Slite docs, channels, collections, and knowledge-management notes through Slite's official hosted MCP server using a personal API key.",
+      "evidence": [
+        "https://developers.slite.com/",
+        "https://api.slite.com/.well-known/oauth-protected-resource"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live (consent=pass, discovery=pass, read=pass; write=not-run, refresh=not-run, removal=not-run, denied=not-run, secrets=not-run) — Connected live via Bearer API key against `https://api.slite.com/mcp`, discovered 47 MCP tools (21 read, 24 write, 2 destructive) all defaulted to Allowed, and executed a real Paperclip agent task (CON-5) invoking `list-channels` (3 channels), `search-notes` (`Getting started`, ID `aG8kvUudQqn10B`), and `search-users` (`Dotta B`).",
+      "keyPermissions": "Generate a Slite API key in Settings -> API (https://slite.com/api). Paperclip stores it in its encrypted vault and sends it as a Bearer token to https://api.slite.com/mcp."
+    },
+    {
+      "app": "slite",
+      "method": "mcp-oauth",
+      "auth": "oauth",
+      "policy": "explicit",
+      "requestedScopes": [
+        "openid",
+        "email",
+        "mcp:read",
+        "mcp:write",
+        "offline_access"
+      ],
+      "capability": "write",
+      "supportedActions": "Search, read, create, edit, organize, and comment on Slite docs, channels, and collections through Slite's official hosted MCP server via OAuth 2.0 DCR/CIMD.",
+      "evidence": [
+        "https://developers.slite.com/",
+        "https://api.slite.com/.well-known/oauth-protected-resource"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "not-run"
+    },
+    {
       "app": "smartlead",
       "method": "mcp-api-key",
       "auth": "api_key",
@@ -3241,6 +4045,22 @@
       "reviewedAt": "2026-12-04",
       "liveProof": "not-run",
       "evidenceLimit": "Public MCP and OAuth metadata, official docs, and local non-registering preflight verified. No live SpreadJam account token, tool execution, or revocation run was completed in this change."
+    },
+    {
+      "app": "statsig",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "credential-scoped",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "List and inspect Statsig feature gates, experiments, dynamic configs, and segments, and create or update feature gates via the reviewed Statsig Console v1 REST API.",
+      "evidence": [
+        "https://docs.statsig.com/console-api/introduction",
+        "https://statsigapi.net/console/v1",
+        "server/src/services/connectors/statsig/index.ts"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "verified-live: Connected live via vaulted Statsig Console API key (`STATSIG-API-KEY` header against `https://statsigapi.net/console/v1`), verified all 8 reviewed REST tools (6 read, 2 write) defaulted to Allowed, and executed a real Paperclip agent task (CON-27) calling `statsig_list_gates`, `statsig_get_gate`, and `statsig_list_experiments`, returning gate `paperclip_test_gate` (`Paperclip sandbox test gate`, `idType: userID`, `isEnabled: true`) and `0` experiments read-only. (write mutations verified via unit tests and not separately mutated in automated read-only run)"
     },
     {
       "app": "stripe",
@@ -3518,6 +4338,23 @@
       "liveProof": "not-run"
     },
     {
+      "app": "toggl",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Read Toggl Track user settings, organizations, workspace settings, projects, tags, and clients, and create projects or tags via the reviewed REST adapter against https://app.toggl.com/api.",
+      "evidence": [
+        "https://engineering.toggl.com/docs/",
+        "https://track.toggl.com/profile"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified",
+      "keyPermissions": "Create a scoped Toggl Track API token (`toggl_sk_...`) in Profile Settings. Paperclip invokes only reviewed organization/workspace/project/tag/client reads and project/tag creation writes; destructive deletions are excluded in v1.",
+      "evidenceLimit": "Live-verified read-only user settings, organizations, workspace settings, and project calls against https://app.toggl.com/api; project/tag creation writes are unit-tested."
+    },
+    {
       "app": "trello",
       "method": "rest-api-key",
       "auth": "api_key",
@@ -3532,6 +4369,37 @@
       "reviewedAt": "2026-12-12",
       "liveProof": "verified-live: Connected live against Trello API v1 (`members/me` verified as `@dottab`), discovered 10 tools (6 read, 4 write) all defaulted to Allowed, and executed a real Paperclip agent task returning live member, board, and card records. (write mutations and token refresh not separately exercised in automated run)",
       "keyPermissions": "Provide a Trello Power-Up 32-character API key and a member API token authorized for read/write board access."
+    },
+    {
+      "app": "trigger-dev",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "provider-controlled",
+      "supportedActions": "List/inspect runs, schedules, and queues, and trigger, cancel, or replay background tasks in the Trigger.dev environment associated with the secret key.",
+      "evidence": [
+        "https://trigger.dev/docs/management/overview"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "verified",
+      "keyPermissions": "Trigger.dev environment Secret API keys (tr_dev_..., tr_stg_..., tr_prod_...) scope access to a single project environment."
+    },
+    {
+      "app": "turso",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Inspect Turso organizations, groups, libSQL databases, usage metrics, and edge locations, and create or delete databases via the Turso Platform API v1 (`Authorization: Bearer <token>`).",
+      "evidence": [
+        "https://docs.turso.tech/api-reference/introduction",
+        "https://api.turso.tech/v1/organizations"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live: Connected live via vaulted Platform API Bearer token against `https://api.turso.tech/v1`, synced 8 REST tools (6 read, 1 write, 1 destructive) all defaulted to Allowed, and executed a strictly read-only Paperclip agent task calling `turso_list_organizations`, `turso_list_groups`, `turso_list_databases`, and `turso_get_database_usage` (returning live org `dotta-paperclip`, group `default`, database `paperclip-sandbox`, and usage metrics). Not run live: `turso_create_database`, `turso_delete_database`, reconnect, revocation, and secret-leak checks (covered by unit tests).",
+      "keyPermissions": "Turso Platform API tokens grant organization, group, and database management access scoped to the authenticated Turso account."
     },
     {
       "app": "twenty",
@@ -3582,6 +4450,26 @@
       "reviewedAt": "2026-10-15",
       "liveProof": "not-run",
       "keyPermissions": "Create an API token in the Unikraft Cloud console. A token acts for its whole organization in every metro, including running sandbox commands and deleting resources. Unikraft does not offer narrower token permissions, so choose trusted agents and use action permissions to limit what they can do."
+    },
+    {
+      "app": "upstash",
+      "method": "mcp-oauth",
+      "auth": "oauth",
+      "policy": "explicit",
+      "requestedScopes": [
+        "openid",
+        "profile",
+        "email",
+        "offline_access"
+      ],
+      "capability": "write",
+      "supportedActions": "Inspect and manage Upstash serverless Redis databases, usage stats, backups, and Redis commands via Upstash's official hosted MCP server.",
+      "evidence": [
+        "https://mcp.upstash.com/.well-known/oauth-protected-resource/mcp",
+        "https://upstash.com/docs/redis/overall/mcp"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "verified"
     },
     {
       "app": "vercel",
@@ -3656,6 +4544,22 @@
       "evidenceLimit": "Browser tester account read only; provider writes, refresh-token expiry, and actual agent-adapter execution remain unqualified. Just agents I pick; no agents selected."
     },
     {
+      "app": "wistia",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "write",
+      "supportedActions": "Inspect Wistia account summary, list and inspect projects and medias, read account engagement statistics, create projects, and update media titles or descriptions via the Wistia Data REST API v1.",
+      "keyPermissions": "Create an API token in Wistia under Account → Settings → API Access with Read all data and Upload/Update permissions.",
+      "evidence": [
+        "https://docs.wistia.com/docs/data-api",
+        "https://api.wistia.com/v1"
+      ],
+      "reviewedAt": "2026-12-13",
+      "liveProof": "verified-live: Connected live with a vaulted Wistia API token against `https://api.wistia.com/v1`, discovered 8 reviewed REST actions (6 read, 2 write) all defaulted to Allowed with Track D agent instructions enabled, and executed a strictly read-only Paperclip Runner agent task (`CON-32`) calling `wistia_get_account`, `wistia_list_projects`, `wistia_list_medias`, and `wistia_get_account_stats` — returning account `paperclip-2` (`2441783`), `3` projects (first: `Dotta's first folder`, `mk5dl9ia7t`), sample video `Lumber Party` (`klwltaylxd`, `ready`), and `play_count: 0` / `hours_watched: 0` with zero mutations. (write actions `wistia_create_project` and `wistia_update_media` covered by unit tests rather than mutating the live account)"
+    },
+    {
       "app": "wix",
       "method": "mcp-oauth",
       "auth": "oauth",
@@ -3671,6 +4575,22 @@
       ],
       "reviewedAt": "2026-09-30",
       "liveProof": "not-run"
+    },
+    {
+      "app": "workos",
+      "method": "rest-api-key",
+      "auth": "api_key",
+      "policy": "provider-key",
+      "requestedScopes": [],
+      "capability": "provider-controlled",
+      "supportedActions": "List and inspect WorkOS organizations, AuthKit users, SSO connections, and SCIM directories, create/update organizations, and send user invitations via the reviewed WorkOS REST adapter (9 tools: 6 read, 3 write).",
+      "evidence": [
+        "https://workos.com/docs/reference",
+        "https://dashboard.workos.com/"
+      ],
+      "reviewedAt": "2026-12-12",
+      "liveProof": "Live-verified via WorkOS environment API key in Paperclip Chrome UI (probe GET https://api.workos.com/organizations?limit=1 succeeded, 9 actions loaded with Read 6 / Write 3 defaulting to Allowed, Track D agent instructions ON) and real Paperclip agent task invoking workos_list_organizations, workos_get_organization, and workos_list_connections against the live WorkOS Staging environment.",
+      "keyPermissions": "Copy an environment API key (sk_test_... or sk_live_...) from the WorkOS Dashboard under API Keys. Access is scoped to that WorkOS environment."
     },
     {
       "app": "xero",

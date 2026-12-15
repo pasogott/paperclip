@@ -16,6 +16,41 @@ import { MAILERLITE_TOOLS, isMailerLiteConnection, isCurrentMailerLiteCatalogEnt
 import { JOTFORM_TOOLS, isJotformConnection, isCurrentJotformCatalogEntry, jotformClient, jotformRisk } from "./jotform/index.js";
 import { KIT_TOOLS, isKitConnection, isCurrentKitCatalogEntry, kitClient, kitRisk } from "./kit/index.js";
 import { PLAUSIBLE_TOOLS, isPlausibleConnection, isCurrentPlausibleCatalogEntry, plausibleClient, plausibleRisk } from "./plausible/index.js";
+import { CANNY_TOOLS, isCannyConnection, isCurrentCannyCatalogEntry, cannyClient, cannyRisk } from "./canny/index.js";
+import { CHARTMOGUL_TOOLS, isChartMogulConnection, isCurrentChartMogulCatalogEntry, chartmogulClient, chartmogulRisk } from "./chartmogul/index.js";
+import { DATADOG_TOOLS, isDatadogConnection, isCurrentDatadogCatalogEntry, datadogClient, datadogRisk } from "./datadog/index.js";
+import { GRAFANA_TOOLS, isGrafanaConnection, isCurrentGrafanaCatalogEntry, grafanaClient, grafanaRisk } from "./grafana/index.js";
+import { NEW_RELIC_TOOLS, isNewRelicConnection, isCurrentNewRelicCatalogEntry, newRelicClient, newRelicRisk } from "./new-relic/index.js";
+import { STATSIG_TOOLS, isStatsigConnection, isCurrentStatsigCatalogEntry, statsigClient, statsigRisk } from "./statsig/index.js";
+import { BETTER_STACK_TOOLS, isBetterStackConnection, isCurrentBetterStackCatalogEntry, betterStackClient, betterStackRisk } from "./better-stack/index.js";
+import { CONVEX_TOOLS, isConvexConnection, isCurrentConvexCatalogEntry, convexClient, convexRisk, resolveConvexBaseUrl } from "./convex/index.js";
+import { WORKOS_TOOLS, isWorkosConnection, isCurrentWorkosCatalogEntry, workosClient, workosRisk } from "./workos/index.js";
+import { CLERK_TOOLS, isClerkConnection, isCurrentClerkCatalogEntry, clerkClient, clerkRisk } from "./clerk/index.js";
+import {
+  AUTH0_TOOLS,
+  auth0Client,
+  auth0Risk,
+  isAuth0Connection,
+  isCurrentAuth0CatalogEntry,
+} from "./auth0/index.js";
+import { PINECONE_TOOLS, isPineconeConnection, isCurrentPineconeCatalogEntry, pineconeClient, pineconeRisk } from "./pinecone/index.js";
+import { REPLICATE_TOOLS, isReplicateConnection, isCurrentReplicateCatalogEntry, replicateClient, replicateRisk } from "./replicate/index.js";
+import { DEEPGRAM_TOOLS, isDeepgramConnection, isCurrentDeepgramCatalogEntry, deepgramClient, deepgramRisk } from "./deepgram/index.js";
+import { LOOPS_TOOLS, isLoopsConnection, isCurrentLoopsCatalogEntry, loopsClient, loopsRisk } from "./loops/index.js";
+import { ONESIGNAL_TOOLS, isOneSignalConnection, isCurrentOneSignalCatalogEntry, onesignalClient, onesignalRisk } from "./onesignal/index.js";
+import { BROWSERBASE_TOOLS, isBrowserbaseConnection, isCurrentBrowserbaseCatalogEntry, browserbaseClient, browserbaseRisk } from "./browserbase/index.js";
+import { DOCUSEAL_TOOLS, isDocusealConnection, isCurrentDocusealCatalogEntry, docusealClient, docusealRisk } from "./docuseal/index.js";
+import { EVENTBRITE_TOOLS, isEventbriteConnection, isCurrentEventbriteCatalogEntry, eventbriteClient, eventbriteRisk } from "./eventbrite/index.js";
+import { MUX_TOOLS, isMuxConnection, isCurrentMuxCatalogEntry, muxClient, muxRisk } from "./mux/index.js";
+import { WISTIA_TOOLS, isWistiaConnection, isCurrentWistiaCatalogEntry, wistiaClient, wistiaRisk } from "./wistia/index.js";
+import { TOGGL_TOOLS, isTogglConnection, isCurrentTogglCatalogEntry, togglClient, togglRisk } from "./toggl/index.js";
+import { HARVEST_CATALOG_TOOLS, isHarvestConnection, isCurrentHarvestCatalogEntry, harvestClient, harvestRisk } from "./harvest/index.js";
+import { GUMROAD_TOOLS, isGumroadConnection, isCurrentGumroadCatalogEntry, gumroadClient, gumroadRisk } from "./gumroad/index.js";
+import { NGROK_TOOLS, isNgrokConnection, isCurrentNgrokCatalogEntry, ngrokClient, ngrokRisk } from "./ngrok/index.js";
+import { TURSO_CATALOG_TOOLS, isTursoConnection, isCurrentTursoCatalogEntry, tursoClient, tursoRisk } from "./turso/index.js";
+import { TRIGGER_DEV_TOOLS, isTriggerDevConnection, isCurrentTriggerDevCatalogEntry, triggerDevClient, triggerDevRisk } from "./trigger-dev/index.js";
+import { DATAFORSEO_TOOLS, isDataForSeoConnection, isCurrentDataForSeoCatalogEntry, dataForSeoClient, dataForSeoRisk } from "./dataforseo/index.js";
+import { SEC_EDGAR_TOOLS, isSecEdgarConnection, isCurrentSecEdgarCatalogEntry, secEdgarClient, secEdgarRisk } from "./sec-edgar/index.js";
 
 type Connection = { transport: string; config?: Record<string, unknown> };
 type CatalogEntry = { toolName: string; versionHash: string; schemaHash: string | null; riskLevel: string };
@@ -159,6 +194,209 @@ export const REST_CONNECTORS: readonly RestConnector[] = [
     risk: plausibleRisk, isCurrent: isCurrentPlausibleCatalogEntry,
     client: (connection, headers, request, signal, deadlineAt) =>
       plausibleClient(headers, request, settings(connection).siteId, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "canny", name: "Canny",
+    matches: isCannyConnection, tools: CANNY_TOOLS,
+    risk: cannyRisk, isCurrent: isCurrentCannyCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      cannyClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "chartmogul", name: "ChartMogul",
+    matches: isChartMogulConnection, tools: CHARTMOGUL_TOOLS,
+    risk: chartmogulRisk, isCurrent: isCurrentChartMogulCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      chartmogulClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "datadog", name: "Datadog",
+    matches: isDatadogConnection, tools: DATADOG_TOOLS,
+    risk: datadogRisk, isCurrent: isCurrentDatadogCatalogEntry,
+    client: (connection, headers, request, signal, deadlineAt) =>
+      datadogClient(headers, request, settings(connection).site, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "grafana", name: "Grafana",
+    matches: isGrafanaConnection, tools: GRAFANA_TOOLS,
+    risk: grafanaRisk, isCurrent: isCurrentGrafanaCatalogEntry,
+    client: (connection, headers, request, signal, deadlineAt) =>
+      grafanaClient(headers, request, connection.config?.url, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "new-relic", name: "New Relic",
+    matches: isNewRelicConnection, tools: NEW_RELIC_TOOLS,
+    risk: newRelicRisk, isCurrent: isCurrentNewRelicCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      newRelicClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "statsig", name: "Statsig",
+    matches: isStatsigConnection, tools: STATSIG_TOOLS,
+    risk: statsigRisk, isCurrent: isCurrentStatsigCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      statsigClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "better-stack", name: "Better Stack",
+    matches: isBetterStackConnection, tools: BETTER_STACK_TOOLS,
+    risk: betterStackRisk, isCurrent: isCurrentBetterStackCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      betterStackClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "convex", name: "Convex",
+    matches: isConvexConnection, tools: CONVEX_TOOLS,
+    risk: convexRisk, isCurrent: isCurrentConvexCatalogEntry,
+    client: (connection, headers, request, signal, deadlineAt) =>
+      convexClient(resolveConvexBaseUrl(connection.config) ?? "", headers, request, { signal, deadlineAt }),
+  },
+  {
+    sourceTemplateKey: "workos", name: "WorkOS",
+    matches: isWorkosConnection, tools: WORKOS_TOOLS,
+    risk: workosRisk, isCurrent: isCurrentWorkosCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      workosClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "clerk", name: "Clerk",
+    matches: isClerkConnection, tools: CLERK_TOOLS,
+    risk: clerkRisk, isCurrent: isCurrentClerkCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      clerkClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "auth0", name: "Auth0",
+    matches: isAuth0Connection, tools: AUTH0_TOOLS,
+    risk: auth0Risk, isCurrent: isCurrentAuth0CatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      auth0Client(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "pinecone", name: "Pinecone",
+    matches: isPineconeConnection, tools: PINECONE_TOOLS,
+    risk: pineconeRisk, isCurrent: isCurrentPineconeCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      pineconeClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "replicate", name: "Replicate",
+    matches: isReplicateConnection, tools: REPLICATE_TOOLS,
+    risk: replicateRisk, isCurrent: isCurrentReplicateCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      replicateClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "deepgram", name: "Deepgram",
+    matches: isDeepgramConnection, tools: DEEPGRAM_TOOLS,
+    risk: deepgramRisk, isCurrent: isCurrentDeepgramCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      deepgramClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "loops", name: "Loops",
+    matches: isLoopsConnection, tools: LOOPS_TOOLS,
+    risk: loopsRisk, isCurrent: isCurrentLoopsCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      loopsClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "onesignal", name: "OneSignal",
+    matches: isOneSignalConnection, tools: ONESIGNAL_TOOLS,
+    risk: onesignalRisk, isCurrent: isCurrentOneSignalCatalogEntry,
+    client: (connection, headers, request, signal, deadlineAt) =>
+      onesignalClient(headers, request, settings(connection).appId, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "browserbase", name: "Browserbase",
+    matches: isBrowserbaseConnection, tools: BROWSERBASE_TOOLS,
+    risk: browserbaseRisk, isCurrent: isCurrentBrowserbaseCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      browserbaseClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "docuseal", name: "DocuSeal",
+    matches: isDocusealConnection, tools: DOCUSEAL_TOOLS,
+    risk: docusealRisk, isCurrent: isCurrentDocusealCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      docusealClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "eventbrite", name: "Eventbrite",
+    matches: isEventbriteConnection, tools: EVENTBRITE_TOOLS,
+    risk: eventbriteRisk, isCurrent: isCurrentEventbriteCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      eventbriteClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "mux", name: "Mux",
+    matches: isMuxConnection, tools: MUX_TOOLS,
+    risk: muxRisk, isCurrent: isCurrentMuxCatalogEntry,
+    client: (connection, headers, request, signal, deadlineAt) =>
+      muxClient(headers, request, settings(connection).tokenId, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "wistia", name: "Wistia",
+    matches: isWistiaConnection, tools: WISTIA_TOOLS,
+    risk: wistiaRisk, isCurrent: isCurrentWistiaCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      wistiaClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "toggl", name: "Toggl Track",
+    matches: isTogglConnection, tools: TOGGL_TOOLS,
+    risk: togglRisk, isCurrent: isCurrentTogglCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      togglClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "harvest", name: "Harvest",
+    matches: isHarvestConnection, tools: HARVEST_CATALOG_TOOLS,
+    risk: harvestRisk, isCurrent: isCurrentHarvestCatalogEntry,
+    client: (connection, headers, request, signal, deadlineAt) =>
+      harvestClient(headers, request, settings(connection).accountId, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "gumroad", name: "Gumroad",
+    matches: isGumroadConnection, tools: GUMROAD_TOOLS,
+    risk: gumroadRisk, isCurrent: isCurrentGumroadCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      gumroadClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "ngrok", name: "ngrok",
+    matches: isNgrokConnection, tools: NGROK_TOOLS,
+    risk: ngrokRisk, isCurrent: isCurrentNgrokCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      ngrokClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "turso", name: "Turso",
+    matches: isTursoConnection, tools: TURSO_CATALOG_TOOLS,
+    risk: tursoRisk, isCurrent: isCurrentTursoCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      tursoClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "trigger-dev", name: "Trigger.dev",
+    matches: isTriggerDevConnection, tools: TRIGGER_DEV_TOOLS,
+    risk: triggerDevRisk, isCurrent: isCurrentTriggerDevCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      triggerDevClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "dataforseo", name: "DataForSEO",
+    matches: isDataForSeoConnection, tools: DATAFORSEO_TOOLS,
+    risk: dataForSeoRisk, isCurrent: isCurrentDataForSeoCatalogEntry,
+    client: (_connection, headers, request, signal, deadlineAt) =>
+      dataForSeoClient(headers, request, signal, deadlineAt),
+  },
+  {
+    sourceTemplateKey: "sec-edgar", name: "SEC EDGAR",
+    matches: isSecEdgarConnection, tools: SEC_EDGAR_TOOLS,
+    risk: secEdgarRisk, isCurrent: isCurrentSecEdgarCatalogEntry,
+    client: (connection, headers, request, signal, deadlineAt) =>
+      secEdgarClient(headers, request, settings(connection).contactEmail, signal, deadlineAt),
   },
 ];
 
