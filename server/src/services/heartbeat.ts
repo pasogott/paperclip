@@ -47,7 +47,7 @@ import { heartbeatExternalProvider, nativeRuntimeHasInstructionFilesystem } from
 import { recordLegacyPreparationSettlement, recordLegacyProcessSettlement, recoverLegacyProcessSettlement } from "./heartbeat/legacy-process-settlement.js";
 import { hasStoppedLocalProcessTree, legacyAdapterNeedsLocalProcessSettlement } from "./heartbeat/process-settlement.js";
 import { dotRunnerBroker } from "./dot-runner-broker.js";
-import { withRunExecutionTiming, measureRunPhase, measureWorkspaceSyncPhase, isWorkspaceSyncDetailPhase } from "./execution-preparation-timing.js";
+import { withRunExecutionTiming, measureRunPhase, measureWorkspaceSyncPhase, isWorkspaceSyncDetailPhase, drainRunPreparationPhases } from "./execution-preparation-timing.js";
 import { createHeartbeatPreparationTiming } from "./heartbeat/preparation-timing.js";
 import { beginRunStartupStages, endRunStartup, finishRunStartupStages } from "./run-startup-stage.js";
 import { createHeartbeatInstructionCopyRelease, createHeartbeatInstructionWorkingCopy } from "./heartbeat/instruction-working-copy.js";
@@ -64,7 +64,7 @@ import { observabilitySecretValues } from "@paperclipai/adapter-utils/agent-obse
 import { prepareHeartbeatSession, resolveHeartbeatAdapterSession } from "./heartbeat/session-preparation.js";
 import { runContentDeleted } from "./tool-access/connections/run-session-reset.js";
 import { prepareHeartbeatTaskContext } from "./heartbeat/task-context.js";
-import { selectHeartbeatEnvironment, resolveSshAuthenticationBeforeRouting } from "./heartbeat/environment-selection.js";
+import { applyConcurrentWorkspaceNoteToContext, executeParallelTaskAndEnvironmentPreparation, selectHeartbeatEnvironment, resolveSshAuthenticationBeforeRouting } from "./heartbeat/environment-selection.js";
 import { reconcileMuseNativeTerminalRun } from "./native-runtime/muse-terminal-reconciliation.js";
 import { prepareHeartbeatWorkspace, RetryWorkspaceRefused } from "./heartbeat/workspace-preparation.js";
 import { nativeRecoveryClaimRelinquished, ownNativeExecutionLeaseLapsed, releaseLapsedNativeRestartClaim } from "./native-runtime/native-execution-lease.js";
@@ -2517,7 +2517,7 @@ export function heartbeatService(
               [...resolvedInteractionCheckoutExpectedStatuses(), ...(startsUnstartedTask ? ["todo"] : []),
                 ...(blockedState ? ["blocked"] : [])],
               run.id,
-              blockedState ? { blockedState } : undefined,
+              blockedState ? { blockedState, companyId: agent.companyId } : { companyId: agent.companyId },
             );
           });
           context[PAPERCLIP_HARNESS_CHECKOUT_KEY] = true;
@@ -2559,6 +2559,7 @@ export function heartbeatService(
             agent.id,
             typeof context.workspaceReconstructionActionId === "string" ? ["todo"] : ["todo", "backlog", "blocked"],
             run.id,
+            { companyId: agent.companyId },
           ));
           context[PAPERCLIP_HARNESS_CHECKOUT_KEY] = true;
         } catch (error) {
@@ -3026,20 +3027,6 @@ export function heartbeatService(
         }).where(eq(heartbeatRuns.id, run.id));
         return scope;
       };
-      const [
-        {
-          continuationSummary, executionContinuation, paperclipWakePayload, safeWakeComments, safeWakeCommentContext, pinnedSkillTest,
-        },
-        runLedgerScope,
-      ] = await Promise.all([
-        timePreparation("task_context", () => prepareHeartbeatTaskContext(db, {
-          run, agent,
-          task: { issueRef, issueContext, context, taskSession },
-          policy: { trustPreset, experimentalInstanceSettings, recovering: Boolean(runOptions.nativeRestartRecovery || runOptions.nativeLeaseOwner) },
-          services: { issuesSvc, getPinnedSkillTestContext },
-        })),
-        persistLedgerScope(),
-      ]);
       const selectWorkspace = async () => {
         const sourceWorkspaceConfig = buildExecutionWorkspaceAdapterConfig({
           agentConfig: config,
@@ -3066,7 +3053,22 @@ export function heartbeatService(
         }));
         return { ...selection, sourceWorkspaceConfig };
       };
-      let workspaceSelection = await selectWorkspace();
+      const preparedTaskAndEnvironment = await executeParallelTaskAndEnvironmentPreparation({
+        context,
+        prepareTaskContext: () => timePreparation("task_context", () => prepareHeartbeatTaskContext(db, {
+          run, agent,
+          task: { issueRef, issueContext, context, taskSession },
+          policy: { trustPreset, experimentalInstanceSettings, recovering: Boolean(runOptions.nativeRestartRecovery || runOptions.nativeLeaseOwner) },
+          services: { issuesSvc, getPinnedSkillTestContext },
+        })),
+        persistLedgerScope,
+        selectWorkspace,
+      });
+      const {
+        continuationSummary, executionContinuation, paperclipWakePayload, safeWakeComments, safeWakeCommentContext, pinnedSkillTest,
+      } = preparedTaskAndEnvironment.taskContext;
+      const runLedgerScope = preparedTaskAndEnvironment.ledgerScope;
+      let workspaceSelection = preparedTaskAndEnvironment.workspaceSelection;
       if (workspaceSelection.detachedCrossStorageReview) {
         requestedExecutionWorkspaceMode = "isolated_workspace";
       }
@@ -3172,6 +3174,7 @@ export function heartbeatService(
         if (selected.selectedEnvironmentId !== workspaceSelection.selectedEnvironmentId)
           throw new Error("Retry environment changed during workspace verification");
         workspaceSelection = selected;
+        applyConcurrentWorkspaceNoteToContext(context, selected.concurrentWorkspaceNote);
         if (selected.detachedCrossStorageReview) {
           requestedExecutionWorkspaceMode = "isolated_workspace";
         }
@@ -3277,18 +3280,25 @@ export function heartbeatService(
         // Recheck after preparation. The final locked gate commits a dispatch
         // claim before entering adapter bootstrap or contacting a provider.
         await authorizeFailedChatRetryExecution("dispatching");
-        if (
-          !(await withChatControlRecoveryGate(
-            run,
-            "dispatch",
-            async () => run,
-            Boolean(
-              runOptions.nativeLeaseOwner || runOptions.nativeRestartRecovery,
+        const [chatGateResult, repairBlockResult] = await measureRunPhase("execution.dispatch_gate", () =>
+          Promise.allSettled([
+            withChatControlRecoveryGate(
+              run,
+              "dispatch",
+              async () => run,
+              Boolean(
+                runOptions.nativeLeaseOwner || runOptions.nativeRestartRecovery,
+              ),
             ),
-          ))
-        )
-          return { dispatched: false };
-        const repairBlock = await recovery.legacyRepairDispatchBlock(run.id);
+            parseObject(context.legacyDispositionEpisode).id
+              ? recovery.legacyRepairDispatchBlock(run.id)
+              : Promise.resolve(null),
+          ]),
+        );
+        if (chatGateResult.status === "rejected") throw chatGateResult.reason;
+        if (!chatGateResult.value) return { dispatched: false };
+        if (repairBlockResult.status === "rejected") throw repairBlockResult.reason;
+        const repairBlock = repairBlockResult.value;
         if (repairBlock) {
           const cancelled = await setRunStatusIfRunning(run.id, "cancelled", {
             finishedAt: new Date(), errorCode: "legacy_disposition_repair_suppressed",
@@ -3339,7 +3349,7 @@ export function heartbeatService(
         // final ownership gate, whose callback must enter the adapter directly.
         const reservation = await measureRunPhase("execution.budget_reservation", () =>
           reserveRunBudget(db, run.companyId, run.id,
-            readNonEmptyString(runLedgerScope.projectId), runLedgerScope, runOptions.nativeLeaseOwner))
+            readNonEmptyString(runLedgerScope.projectId), runLedgerScope, runOptions.nativeLeaseOwner, run.agentId))
           .catch(async (error: unknown) => { throw await relinquished() ? new NativeControllerDetachedForRestartError() : error; });
         crashPoint("budget.reservation.after_hold_before_dispatch");
         let entered = false, handedOff = false;
@@ -3478,13 +3488,6 @@ export function heartbeatService(
             }
           : {}),
       } : { placement: providerApiPlacement };
-      await db
-        .update(heartbeatRuns)
-        .set({
-          contextSnapshot: context,
-          updatedAt: new Date(),
-        })
-        .where(eq(heartbeatRuns.id, run.id));
       const runtimeSessionResolution = resolveRuntimeSessionParamsForWorkspace({
         agentId: agent.id,
         previousSessionParams,
@@ -3679,7 +3682,7 @@ export function heartbeatService(
         });
 
         const currentRun = run;
-        const [runStartedEventResult, runOutputBeginResult] = await Promise.allSettled([
+        const [runStartedEventResult, runOutputBeginResult, workspaceValidationResult] = await Promise.allSettled([
           timePreparation("execution_start", () => appendRunEvent(currentRun, {
             eventType: "lifecycle",
             stream: "system",
@@ -3687,6 +3690,24 @@ export function heartbeatService(
             message: "run started",
           })),
           timePreparation("run_output", () => runOutput.begin(currentRun)),
+          timePreparation("workspace_validation", () => assertGitSensitiveAdapterWorkspaceValid({
+            adapterType: agent.adapterType,
+            agentId: agent.id,
+            issue: issueRef
+              ? {
+                  id: issueRef.id,
+                  identifier: issueRef.identifier,
+                  projectId: issueRef.projectId,
+                  projectWorkspaceId: issueRef.projectWorkspaceId,
+                }
+              : null,
+            resolvedWorkspace,
+            executionWorkspace,
+            persistedExecutionWorkspace,
+            executionTarget,
+            environmentDriver: selectedEnvironment?.driver ?? "provider_api",
+            leaseMetadata: activeEnvironmentLease?.lease.metadata ?? {},
+          })),
         ]);
         if (runStartedEventResult.status === "rejected") throw runStartedEventResult.reason;
         if (runOutputBeginResult.status === "rejected") throw runOutputBeginResult.reason;
@@ -3702,24 +3723,7 @@ export function heartbeatService(
           const logEntry = formatRuntimeWorkspaceWarningLog(warning);
           await onLog(logEntry.stream, logEntry.chunk);
         }
-        await timePreparation("workspace_validation", () => assertGitSensitiveAdapterWorkspaceValid({
-          adapterType: agent.adapterType,
-          agentId: agent.id,
-          issue: issueRef
-            ? {
-                id: issueRef.id,
-                identifier: issueRef.identifier,
-                projectId: issueRef.projectId,
-                projectWorkspaceId: issueRef.projectWorkspaceId,
-              }
-            : null,
-          resolvedWorkspace,
-          executionWorkspace,
-          persistedExecutionWorkspace,
-          executionTarget,
-          environmentDriver: selectedEnvironment?.driver ?? "provider_api",
-          leaseMetadata: activeEnvironmentLease?.lease.metadata ?? {},
-        }));
+        if (workspaceValidationResult.status === "rejected") throw workspaceValidationResult.reason;
         const adapterEnv = Object.fromEntries(
           Object.entries(parseObject(runtimeConfig.env)).filter(
             (entry): entry is [string, string] =>
@@ -4568,6 +4572,7 @@ export function heartbeatService(
         unregisterPreparationAbort();
         activeRunExecutions.delete(run.id);
         try { finishRunStartupStages(run.id); } catch { /* Status display never blocks settlement. */ }
+        drainRunPreparationPhases(run.id);
         heartbeatQueue.releaseClaimBackoffsForTask(run);
         if (restartClaimLapsed || detachedWithoutHandoff) scheduleNativeSessionResumeDispatch(run.id, new Date(), "restart");
         // A failed owned Stop remains visible until this exact executor settles,
