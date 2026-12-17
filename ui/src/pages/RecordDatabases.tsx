@@ -643,6 +643,7 @@ export function RecordDetail() {
         onLinkTask={mutations.linkTask}
         onUnlinkTask={mutations.unlinkTask}
         onSaveDocumentBody={mutations.saveDocumentBody}
+        onRestoreDocumentRevision={mutations.restoreDocumentRevision}
         onToggleArchive={mutations.toggleArchive}
       />
     </div>
@@ -725,7 +726,7 @@ export function RecordPathRoute() {
   }
 
   if (resolution?.kind === "database") {
-    return <RecordDatabaseDetail databasePath={resolution.path} />;
+    return <RecordDatabaseDetail key={resolution.path} databasePath={resolution.path} />;
   }
 
   if (resolution?.kind === "folder") {
