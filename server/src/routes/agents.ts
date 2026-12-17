@@ -180,6 +180,8 @@ import { adapterSettingsService } from "../services/adapter-settings.js";
 import { skillVersionSelectionMap } from "../services/runtime-skill-selections.js";
 import { isFixedClaudeOAuthBinding, secretService } from "../services/secrets.js";
 import { authorizationDeniedDetails, issueReadSqlCondition } from "../services/authorization.js";
+import { skillAccessService } from "../services/skill-access.js";
+import { agentActivitySummaryQuerySchema, countAgentActivitySince } from "../services/agent-activity-summary.js";
 import { providerTraceStore } from "../services/provider-trace-store.js";
 import { AGENT_TERMINATED_STOP_REASON } from "../services/governance-pause-stop.js";
 import {
@@ -321,6 +323,7 @@ import {
   canActorReadHeartbeatRun,
   getHeartbeatRunReadDecisions,
   canActorReadWorkspaceOperation,
+  filterReadableWorkspaceOperations,
   redactHeartbeatRunListRow,
 } from "../services/heartbeat-run-privacy.js";
 import {
@@ -3457,7 +3460,7 @@ function inlineAgentFileMimeType(filename: string): string | null {
         agentId: hasSavedAgent ? agentId : undefined, environmentId: testEnvironmentId });
       try {
         if (!target.executionTarget && target.fallbackChecks.length > 0) throw unprocessable("The agent environment is not available for adoption");
-        await withManagedAiProbe(db, { companyId, agentId, responsibleUserId: userId, adapterType, binding, config, allowUninstalledPersonal: newAgent, allowUninstalledShared, allowLegacyValidation: true }, async managed => {
+        await withManagedAiProbe(db, { companyId, agentId, responsibleUserId: userId, adapterType, binding, config, allowUninstalledPersonal: newAgent, allowUninstalledShared, allowLegacyValidation: true, pluginWorkerManager: options.pluginWorkerManager }, async managed => {
         const managedAiCredentialHome = adapterType === "paperclip_runner" && (asRecord(managed.config)?.provider === "codex"
           || (asRecord(managed.config)?.provider === "acpx" && asRecord(managed.config)?.acpxAgent === "antigravity")) && managed.home
           ? path.join(managed.home, "provider") : undefined;
@@ -3767,7 +3770,7 @@ function inlineAgentFileMimeType(filename: string): string | null {
           }
         }
         effectiveAdapterConfig = await permittedWorkingFolderConfig(effectiveAdapterConfig, { companyId, agentId: savedAgentId });
-        const result = aiBinding ? await withManagedAiProbe(db, { companyId, agentId: req.body.agentId ?? "", responsibleUserId: responsibleUserForAiRequest(req), adapterType: type, binding: aiBinding, config: effectiveAdapterConfig, allowUninstalledPersonal: !savedAgentId || testingSetup, allowUninstalledShared: (!savedAgentId || testingSetup) && await canInstallSharedAiConnectionForNewAgent(db, req, companyId, aiBinding) }, async managed => {
+        const result = aiBinding ? await withManagedAiProbe(db, { companyId, agentId: req.body.agentId ?? "", responsibleUserId: responsibleUserForAiRequest(req), adapterType: type, binding: aiBinding, config: effectiveAdapterConfig, allowUninstalledPersonal: !savedAgentId || testingSetup, allowUninstalledShared: (!savedAgentId || testingSetup) && await canInstallSharedAiConnectionForNewAgent(db, req, companyId, aiBinding), pluginWorkerManager: options.pluginWorkerManager }, async managed => {
           const managedAiCredentialHome = type === "paperclip_runner" && (asRecord(managed.config)?.provider === "codex"
             || (asRecord(managed.config)?.provider === "acpx" && asRecord(managed.config)?.acpxAgent === "antigravity")) && managed.home
             ? path.join(managed.home, "provider") : undefined;
@@ -4110,27 +4113,53 @@ function inlineAgentFileMimeType(filename: string): string | null {
       return;
     }
 
-    const { config: runtimeConfig } = await secretsSvc.resolveAdapterConfigForRuntime(
-      agent.companyId,
-      agent.adapterConfig,
-      buildActorSecretContext(req, { consumerType: "agent", consumerId: agent.id }),
-      { adapterType: agent.adapterType, skipUserSecrets: true },
+    const rawAdapterConfig = agent.adapterConfig as Record<string, unknown>;
+    const preference = readPaperclipSkillSyncPreference(rawAdapterConfig);
+    const hasRequestedVersionPin = preference.desiredSkillEntries.some((entry) => entry.versionId !== null);
+    const [
+      { config: runtimeConfig },
+      runtimeSkillEntries,
+      connectorAssignments,
+    ] = await Promise.all([
+      secretsSvc.resolveAdapterConfigForRuntime(
+        agent.companyId,
+        agent.adapterConfig,
+        buildActorSecretContext(req, { consumerType: "agent", consumerId: agent.id }),
+        { adapterType: agent.adapterType, skipUserSecrets: true },
+      ),
+      (async () => {
+        const betaSkillsEnabled = hasRequestedVersionPin
+          ? (await instanceSettings.getExperimental()).enableBetaSkills === true
+          : false;
+        const versionSelections = skillVersionSelectionMap(preference.desiredSkillEntries, {
+          versionPinsEnabled: betaSkillsEnabled,
+        });
+        return typeof companySkills.listReadOnlyRuntimeSkillEntries === "function"
+          ? companySkills.listReadOnlyRuntimeSkillEntries(agent.companyId, { versionSelections })
+          : companySkills.listRuntimeSkillEntries(agent.companyId, {
+              materializeMissing: false,
+              versionSelections,
+            });
+      })(),
+      resolveConnectorAssignments(db, { companyId: agent.companyId, agentId: agent.id }),
+    ]);
+    const runtimeSkillConfig = {
+      ...runtimeConfig,
+      paperclipRuntimeSkills: runtimeSkillEntries,
+    };
+    const connectorConfig = await applyConnectorSkills(
+      runtimeSkillConfig,
+      runtimeSkillConfig.paperclipRuntimeSkills,
+      connectorAssignments,
+      { materialize: false },
     );
-    const runtimeSkillConfig = await buildRuntimeSkillConfig(
-      agent.companyId,
-      agent.adapterType,
-      runtimeConfig,
-      { materializeMissing: false },
-    );
-    const connectorAssignments = await resolveConnectorAssignments(db, { companyId: agent.companyId, agentId: agent.id });
-    const connectorConfig = await applyConnectorSkills(runtimeSkillConfig, runtimeSkillConfig.paperclipRuntimeSkills, connectorAssignments);
     const snapshot = await adapter.listSkills({
       agentId: agent.id,
       companyId: agent.companyId,
       adapterType: agent.adapterType,
       config: connectorConfig,
     });
-    res.json(annotateConnectorSkills(withAssignedSkillVersions(snapshot, agent.adapterConfig as Record<string, unknown>), connectorAssignments));
+    res.json(annotateConnectorSkills(withAssignedSkillVersions(snapshot, rawAdapterConfig), connectorAssignments));
   });
 
   router.post(
@@ -4596,6 +4625,44 @@ function inlineAgentFileMimeType(filename: string): string | null {
     const agent = await getAccessibleResource(req, res, svc.getById(req.params.id as string), "Agent not found");
     if (!agent || !(await assertAgentReadAllowed(req, res, agent))) return;
     res.json(await agentIdentityService(db).getPublicIdentity(agent.companyId, agent.id));
+  });
+
+  router.get("/agents/:id/activity-summary", async (req, res) => {
+    assertAuthenticated(req);
+    const agent = await getAccessibleResource(req, res, svc.getById(req.params.id as string), "Agent not found");
+    if (!agent || !(await assertAgentReadAllowed(req, res, agent))) return;
+    const scopeDecision = await access.decide({
+      actor: req.actor,
+      action: "company_scope:read",
+      resource: { type: "company", companyId: agent.companyId },
+    });
+    if (!scopeDecision.allowed) {
+      res.status(403).json({ error: "Activity is outside this actor's authorization boundary" });
+      return;
+    }
+
+    const parsedQuery = agentActivitySummaryQuerySchema.safeParse({
+      since: req.query.since,
+      cap: req.query.cap,
+    });
+    if (!parsedQuery.success) {
+      throw badRequest("Invalid activity summary query", parsedQuery.error.issues);
+    }
+
+    const [readCondition, skillCondition] = await Promise.all([
+      issueReadSqlCondition(db, req.actor),
+      skillAccessService(db).activityCondition(agent.companyId),
+    ]);
+    const summary = await countAgentActivitySince(db, {
+      companyId: agent.companyId,
+      agentId: agent.id,
+      since: new Date(parsedQuery.data.since),
+      cap: parsedQuery.data.cap,
+      readCondition,
+      skillCondition,
+      dashboardUserId: req.actor.type === "board" ? req.actor.userId : null,
+    });
+    res.json(summary);
   });
 
   router.get("/agents/:id", async (req, res) => {
@@ -8290,13 +8357,16 @@ function inlineAgentFileMimeType(filename: string): string | null {
     if (!(await assertRunReadAllowed(req, res, run))) return;
 
     const executionWorkspaceId = asNonEmptyString(run.executionWorkspaceId);
-    const operations = await workspaceOperations.listForRun(runId, executionWorkspaceId);
-    const visibleOperations = [];
-    for (const operation of operations) {
-      if (await canActorReadWorkspaceOperation(db, access, req.actor, operation)) visibleOperations.push(operation);
-    }
+    const [operations, currentUserRedactionOptions] = await Promise.all([
+      workspaceOperations.listForRun(runId, executionWorkspaceId, run.companyId),
+      getCurrentUserRedactionOptions(),
+    ]);
+    const visibleOperations = await filterReadableWorkspaceOperations(db, access, req.actor, operations, {
+      verifiedRun: run,
+      verifiedCompanyScopeReadId: run.companyId,
+    });
     const shown = await withoutGoogleOperationsForSupportSession(db, req.actor, run.companyId, visibleOperations);
-    res.json(redactCurrentUserValue(shown, await getCurrentUserRedactionOptions()));
+    res.json(redactCurrentUserValue(shown, currentUserRedactionOptions));
   });
 
   router.get("/workspace-operations/:operationId/log", async (req, res) => {
