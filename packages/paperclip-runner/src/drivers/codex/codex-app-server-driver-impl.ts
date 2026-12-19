@@ -298,6 +298,9 @@ export class CodexAppServerDriver implements HarnessDriver {
         reconciliation: this.#caps.reconciliation,
         usage: this.#caps.usage,
         dynamicTools: this.#caps.dynamicTools,
+        ...(this.#options.driverIdentity?.toolCatalog && {
+          toolCatalog: structuredClone(this.#options.driverIdentity.toolCatalog),
+        }),
         toolRefreshOnResume: this.#caps.resume && this.#caps.dynamicTools && this.#caps.toolRefreshOnResume,
         runtimeRequestResolution: this.#caps.runtimeRequestResolution,
         runtimeRequestHandoff: this.#caps.runtimeRequestResolution,
@@ -861,7 +864,7 @@ export class CodexAppServerDriver implements HarnessDriver {
         recoveredActiveTurnId !== null ||
         reconcileUncheckpointedDispositionTurn
       ) {
-        await cancellation.wait(session.reconcile?.() ?? Promise.resolve({}));
+        await cancellation.wait(session.reconcile({ signal: options.signal }));
       }
       return {
         recovered: true,
