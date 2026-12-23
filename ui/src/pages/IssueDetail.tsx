@@ -1,3 +1,4 @@
+import { bindTaskViewport } from "@/hooks/task-viewport";
 import { uiRefresh, uiStyle } from "@/lib/ui-refresh";
 import { createUuid } from "@/lib/uuid";
 import { invalidateInteractionRecordViews } from "@/lib/attention-record-views";
@@ -22,6 +23,7 @@ import {
   useStopStartingRun,
 } from "../hooks/useStopStartingRun";
 import { grokBotApi } from "@/api/grokBot";
+import { GROK_BOT_APPROVAL_GUIDANCE } from "@/components/GrokBotWorkSummary";
 import { WorkspaceBaseRefRecoveryProvider } from "../components/WorkspaceBaseRefRecovery";
 import { WorkspaceRetryControl } from "../components/WorkspaceRetryButton";
 import { isLockedIssueStub, LockedIssueChip } from "@/components/LockedIssueChip";
@@ -69,6 +71,7 @@ import { CloudTrialBlockedBanner } from "@/components/CloudTrialBlockedBanner";
 import { useCloudTrialStatus } from "@/hooks/useCloudTrialStatus";
 import { requestCloudTrialConnectModal } from "@/lib/cloud-trial-gate";
 import { ANALYTICS_WORK_CONTENT_CLASS } from "@/lib/analytics/privacy";
+import { createTaskHeaderMotion } from "@/components/task-detail/task-header-motion";
 import { detailTitleClassName } from "@/lib/detailTypography";
 import {
   lazy,
@@ -156,7 +159,7 @@ import { useDialogActions } from "../context/DialogContext";
 import { usePanel } from "../context/PanelContext";
 import { useSidebar } from "../context/SidebarContext";
 import { useToastActions } from "../context/ToastContext";
-import { useBreadcrumbs } from "../context/BreadcrumbContext";
+import { DOCUMENT_TITLE_SEPARATOR, useBreadcrumbs } from "../context/BreadcrumbContext";
 import {
   assigneeValueFromSelection,
   formatAssigneeUserLabel,
@@ -1088,6 +1091,21 @@ function ChatBubbleSkeleton({
   );
 }
 
+function TaskLiveBadge({ motionSafe }: { motionSafe: boolean }) {
+  return (
+    <Badge
+      variant="outline"
+      className={cn("gap-1.5 text-(length:--text-nano)", liveBlueBadge)}
+    >
+      <span className="relative flex h-1.5 w-1.5">
+        <span className={`${motionSafe ? "motion-safe:animate-pulse" : "animate-pulse"} absolute inline-flex h-full w-full rounded-full ${uiStyle("bg-blue-400", "bg-interactive")} opacity-75`} />
+        <span className={`relative inline-flex rounded-full h-1.5 w-1.5 ${uiStyle("bg-blue-500", "bg-interactive")}`} />
+      </span>
+      Live
+    </Badge>
+  );
+}
+
 /**
  * Alternating chat-bubble placeholders for the thread body. Widths and heights
  * vary so the skeleton mirrors a real back-and-forth (TaskChatThreadView)
@@ -1154,7 +1172,7 @@ export function IssueDetailLoadingState({
     </div>;
   }
   if (taskChatShellEnabled) {
-    return <div data-task-chat-shell="" className="flex h-full min-h-0 w-full flex-1 flex-col">
+    return <div ref={bindTaskViewport} data-task-chat-shell="" className="flex h-full min-h-0 w-full flex-1 flex-col">
       <TaskChatLoadingShell mobile={isMobile} streamlined={streamlinedUiEnabled} coordinator={coordinatorWorkspaceEnabled} />
     </div>;
   }
@@ -1427,6 +1445,7 @@ type IssueDetailChatTabProps = {
    * messages. Ignored by the classic thread (flag: enableClassicTaskInterface).
    */
   threadHeader?: ReactNode;
+  startAtTitle?: boolean;
   /**
    * The task description rendered as the requester's first chat bubble in the
    * chat-style thread (PAP-375). Ignored by the classic thread.
@@ -1589,6 +1608,7 @@ const IssueDetailChatTab = memo(function IssueDetailChatTab({
   composerRef,
   composerAccessory,
   threadHeader,
+  startAtTitle,
   issueBrief,
   footer,
   feedbackVotes,
@@ -2893,6 +2913,7 @@ const IssueDetailChatTab = memo(function IssueDetailChatTab({
           value={{
             ...taskChatScrollEntry(scrollLocation),
             restore: scrollNavigationType === "POP",
+            startAtTitle,
           }}
         >
           <EmailThreadProvider
@@ -3100,7 +3121,7 @@ const IssueDetailChatTab = memo(function IssueDetailChatTab({
               tryAgainNoLiveExecutionPathPending
             }
             footer={grokWork || stopGrokWork.error || classicQueuedDeliveryError ? <>
-              {grokWork && <p className="text-xs text-muted-foreground">Runs in Grok Bot · Usage not reported. Stop Paperclip work revokes this session’s authority; remote execution may continue. Open the Grok Bot desktop app to inspect it.</p>}
+              {grokWork && <p className="text-xs text-muted-foreground">Runs in Grok Bot · Usage not reported. Stop Paperclip work revokes this session’s authority; remote execution may continue. {interruptibleIssueRun?.status === "running" ? GROK_BOT_APPROVAL_GUIDANCE : "Open the Grok Bot desktop app to inspect it."}</p>}
               {stopGrokWork.error && <p role="alert" className="text-sm text-destructive">{describeError(stopGrokWork.error).body}</p>}
               {classicQueuedDeliveryError && <p role="status" className="text-sm text-destructive">{classicQueuedDeliveryError}</p>}
               {footer}
@@ -3539,7 +3560,6 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
     coordinatorWorkspaceEnabled,
   } = useTaskDetailInterfaceMode(isAgentChatRoute);
   const designSandbox = useDesignSandbox();
-  const proposedTaskHeader = (designSandbox || coordinatorWorkspaceEnabled) && streamlinedTaskDetailEnabled;
   // Chat-style: the page wrapper spans the full center pane so the thread's
   // scroll viewport (and its scrollbar) reaches the properties-pane border;
   // every non-thread section re-centers itself at the 60rem shell cap instead.
@@ -4810,6 +4830,10 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
       }),
     [comments, optimisticComments],
   );
+  const animateTaskHeader = uiRefresh && !isMobile && streamlinedTaskDetailEnabled &&
+    !isAgentChatRoute && !issue?.conversationAgentId && sourceBreadcrumb.label === "Tasks";
+  const proposedTaskHeader = (designSandbox || coordinatorWorkspaceEnabled || animateTaskHeader) && streamlinedTaskDetailEnabled;
+  const taskHeader = useMemo(() => animateTaskHeader ? createTaskHeaderMotion() : null, [animateTaskHeader, issueId]);
   const breadcrumbTitle = issue?.title ?? issueHeaderSeed?.title ?? "";
   const breadcrumbIdentifier =
     issue?.identifier ?? issueHeaderSeed?.identifier ?? (issueId && /^[a-z0-9]+-\d+$/i.test(issueId) ? issueId : issue?.id.slice(0, 8));
@@ -4835,14 +4859,14 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
           status={breadcrumbStatus}
           displayStatus={issue?.displayStatus ?? issueHeaderSeed?.displayStatus}
           externalConversationState={issue?.externalConversationState}
-          className="size-3"
+          className={animateTaskHeader ? undefined : "size-3"}
           blockerAttention={breadcrumbBlockerAttention}
           onChange={breadcrumbStatusEditable ? handleBreadcrumbStatusChange : undefined}
         />
       ) : <span aria-hidden="true" className="size-3 shrink-0" />,
     // `breadcrumbStatusKey` + `breadcrumbStatusEditable` sign over the inputs below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [breadcrumbStatusKey, breadcrumbStatusEditable],
+    [breadcrumbStatusKey, breadcrumbStatusEditable, animateTaskHeader],
   );
   const issueCacheRefs = useMemo(() => {
     const refs = new Set<string>();
@@ -6685,6 +6709,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
   });
 
   const conversationAgent = conversation?.agent ?? agents?.find(agent => agent.id === issue?.conversationAgentId);
+  const conversationAgentName = conversationAgent?.name?.trim();
   const breadcrumbParent = issue?.ancestors?.[0];
   const breadcrumbParentRef = breadcrumbParent && !isLockedIssueStub(breadcrumbParent)
     ? breadcrumbParent.identifier ?? breadcrumbParent.id
@@ -6697,9 +6722,17 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
       location.search,
     );
   }, [breadcrumbParentRef, resolvedIssueDetailState, location.state, location.search]);
-  useEffect(() => {
+  const showLiveInBar = Boolean(taskHeader && hasLiveRuns && !headerWaiting);
+  useLayoutEffect(() => {
     if (isAgentChatRoute) {
-      setBreadcrumbs([{ label: "Chat" }]);
+      setBreadcrumbs([
+        {
+          label: "Chat",
+          documentTitle: conversationAgentName
+            ? `${conversationAgentName}${DOCUMENT_TITLE_SEPARATOR}Chat`
+            : undefined,
+        },
+      ]);
       return;
     }
     setBreadcrumbs([
@@ -6716,8 +6749,9 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
         controlKey: isLockedIssueStub(breadcrumbParent) ? "private-parent" : undefined,
       }] : []),
       {
-        // The status glyph (leading) already conveys in-progress/live state;
-        // no redundant 🔵 emoji prefix on the title.
+        taskHeaderRef: taskHeader?.destination,
+        trailing: showLiveInBar ? <TaskLiveBadge motionSafe /> : undefined,
+        trailingKey: showLiveInBar ? "live" : undefined,
         label: breadcrumbTitle,
         identifier: breadcrumbIdentifier,
         leading: breadcrumbStatusLeading,
@@ -6726,12 +6760,14 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
     ]);
   }, [
     isAgentChatRoute,
+    conversationAgentName,
     coordinatorWorkspaceEnabled,
     breadcrumbTitle,
     breadcrumbIdentifier,
     breadcrumbParent,
     rememberBreadcrumbParent,
-    hasLiveRuns,
+    taskHeader,
+    showLiveInBar,
     setBreadcrumbs,
     sourceBreadcrumb.href,
     sourceBreadcrumb.label,
@@ -8428,7 +8464,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
   const issueStatusControl = (
     <StatusIcon
       {...taskStatusIconProps(issue)}
-      size={proposedTaskHeader ? "md" : "lg"}
+      size={proposedTaskHeader && !animateTaskHeader ? "md" : "lg"}
       blockerAttention={issue.blockerAttention}
       onChange={handleIssueStatusChange}
     />
@@ -8436,6 +8472,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
 
   const issueHeaderBlock = issue.conversationAgentId ? null : (
     <div
+      ref={taskHeader?.source}
       data-testid="issue-detail-header"
       className={cn(
         streamlinedTaskDetailEnabled ? "relative space-y-2" : "space-y-3",
@@ -8454,8 +8491,9 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
           ) : null}
           <div
             data-slot="task-detail-title"
-            className="flex min-w-0 flex-1 items-baseline gap-2"
+            className={cn("flex min-w-0 flex-1 gap-2", animateTaskHeader ? "items-start focus-within:visible" : "items-baseline")}
           >
+            {animateTaskHeader && <span className="mt-1.5 flex shrink-0">{issueStatusControl}</span>}
             <InlineEditor
               value={issue.title}
               replayContent="work"
@@ -8483,18 +8521,24 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
       ) : null}
 
       <div
+        data-slot={animateTaskHeader ? "task-detail-metadata" : undefined}
         className={cn(
           "flex min-w-0 flex-wrap items-center gap-2",
+          animateTaskHeader && "pl-7",
           streamlinedTaskDetailEnabled &&
             (proposedTaskHeader ? "gap-x-6 gap-y-2" : "gap-x-3 gap-y-2 md:gap-x-6 md:pl-7"),
         )}
       >
         {proposedTaskHeader ? (
-          <div className="flex shrink-0 items-center gap-2">
-            {issueStatusControl}
+          <div
+            data-slot={animateTaskHeader ? "task-detail-identity" : undefined}
+            className={cn("flex shrink-0 items-center", animateTaskHeader ? "gap-6" : "gap-2")}
+          >
+            {!animateTaskHeader && issueStatusControl}
             <span data-slot="task-title-identifier" className="font-mono text-sm text-muted-foreground">
               {issue.identifier ?? issue.id.slice(0, 8)}
             </span>
+            {showLiveInBar && <TaskLiveBadge motionSafe />}
           </div>
         ) : null}
         {streamlinedTaskDetailEnabled && !proposedTaskHeader ? (
@@ -8522,17 +8566,8 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
           <span className="shrink-0" data-testid="issue-header-waiting">
             <AgentQueueWaitChip queue={headerAgentQueue} />
           </span>
-        ) : hasLiveRuns && (
-          <Badge
-            variant="outline"
-            className={cn("gap-1.5 text-(length:--text-nano)", liveBlueBadge)}
-          >
-            <span className="relative flex h-1.5 w-1.5">
-              <span className={`animate-pulse absolute inline-flex h-full w-full rounded-full ${uiStyle("bg-blue-400", "bg-interactive")} opacity-75`} />
-              <span className={`relative inline-flex rounded-full h-1.5 w-1.5 ${uiStyle("bg-blue-500", "bg-interactive")}`} />
-            </span>
-            Live
-          </Badge>
+        ) : hasLiveRuns && !showLiveInBar && (
+          <TaskLiveBadge motionSafe={false} />
         )}
 
         {originRoutineId && (
@@ -9082,6 +9117,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
       >
       <TaskPanelPeekContext.Provider value={pageTaskPeek}><TaskRecordPanelContext.Provider value={taskChatShellEnabled ? handleOpenRecordInPanel : null}><TextAttachmentContext.Provider value={taskChatShellEnabled ? handleOpenTextAttachment : null}><IssueGalleryContext.Provider value={openIssueGallery}>
         <div
+          ref={bindTaskViewport}
           data-task-chat-shell={taskChatShellEnabled ? "" : undefined}
           data-classic-task-shell={!isMobile && !taskChatShellEnabled && resolvedDetailTab === "chat" ? "" : undefined}
           className={
@@ -9468,6 +9504,8 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
                   onReturnToChatFromSidePanel={handleReturnPluginPanelToChat}
                 >
                 <IssueDetailChatTab
+                  startAtTitle={animateTaskHeader && navigationType === "PUSH" && !preferInboxHistoryBack &&
+                    readIssueDetailHeaderSeed(location.state)?.id === issue.id}
                   executionBlocked={Boolean(issue.executionBlocker)}
                   interruption={issue.interruption}
                   retryPreparing={taskRetry.optimistic}
