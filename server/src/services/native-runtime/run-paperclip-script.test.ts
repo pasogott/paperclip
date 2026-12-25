@@ -14,6 +14,8 @@ import {
   getPaperclipScriptWorkerPoolStats,
   parseAuthenticatedScriptFrame,
   releasePaperclipScriptWorker,
+  runPaperclipScriptSchema,
+  scriptDefinitionWithTools,
   shutdownPaperclipScriptWorkers,
 } from "./run-paperclip-script.js";
 
@@ -37,6 +39,50 @@ function baseTools() {
 }
 
 describe("run_paperclip_script sandbox runtime", () => {
+  it("runs the advertised list example with object args", async () => {
+    const { description, inputSchema } = scriptDefinitionWithTools(baseTools());
+    expect(inputSchema.properties.args.type).toBe("object");
+    expect(runPaperclipScriptSchema.safeParse({ code: "return args", args: ["a"] }).success).toBe(false);
+    expect(runPaperclipScriptSchema.safeParse({ code: "return 1" }).success).toBe(true);
+
+    const example = description.match(/`({[^`]*"args"[^`]*})`/)?.[1];
+    expect(example).toBeDefined();
+    const input = runPaperclipScriptSchema.parse(JSON.parse(example!));
+    const envelope = await executePaperclipScript({ tools: [], input, dispatchToolCall: vi.fn() });
+    expect(envelope.result).toEqual(["a", "b"]);
+  }, SANDBOX_TEST_TIMEOUT_MS);
+
+  it("runs the advertised JSON example with structured, text and missing fields", async () => {
+    const example = RUN_PAPERCLIP_SCRIPT_DEFINITION.description.match(/`(function decodeJson[^`]+)`/)?.[1];
+    const decoder = example ?? "function decodeJson(value) { return JSON.parse(value); }";
+    const envelope = await executePaperclipScript({
+      tools: ["paperclip_search_assigned_tools", "app_github_get_files"].map((name) => ({ name, description: name, readOnly: true })),
+      input: {
+        readOnly: true,
+        timeoutMs: 10_000,
+        args: {},
+        code: `
+          ${decoder}
+          const search = await paperclip.paperclip_search_assigned_tools({});
+          const files = await paperclip.app_github_get_files({});
+          const errors = [];
+          for (const value of [files.text, null, " ", "{"]) {
+            try { decodeJson(value, "files.text"); }
+            catch (error) { errors.push(error.message); }
+          }
+          return [decodeJson(search.tools, "search.tools"), decodeJson(files.content, "files.content"), errors];
+        `,
+      },
+      dispatchToolCall: async ({ tool }) => tool === "paperclip_search_assigned_tools"
+        ? { tools: ["review"] }
+        : { content: '["README.md"]' },
+    });
+    expect(envelope.result).toEqual([
+      ["review"], ["README.md"],
+      ["Missing files.text", "Missing files.text", "Missing files.text", "Invalid JSON in files.text"],
+    ]);
+  }, SANDBOX_TEST_TIMEOUT_MS);
+
   it(
     "fans out Promise.all across Paperclip, records, and assigned tools and summarizes in JS",
     async () => {
