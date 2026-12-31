@@ -1,7 +1,7 @@
 import { budgetServiceInTransaction } from "../../services/budgets.js";
 import { DELIVERY_QUEUES, notifyDeliveryWork } from "../../services/delivery-work-notifications.js";
 import { withExternalAdmissionGuard, withExternalExecutionAdmission } from "./admission.js";
-import { fenceTerminalDotAssignments } from "./dot-assignment-fencing.js";
+import { assignmentStopRequested, fenceTerminalDotAssignments } from "./dot-assignment-fencing.js";
 import { createNativeExternalBroker, GROK_CONNECTED_RECEIPT_WAIT_MS, type NativeOperationOptions } from "./native-broker.js";
 import type { ApiDispatch } from "../../services/public-mcp/contracts.js";
 import { directTaskTools } from "./direct-task-tools.js";
@@ -281,6 +281,7 @@ const GROK_INLINE_FEEDBACK_REQUIRED =
   "Revise your reply to incorporate these comments. Retry this same call with the same IDs and echo feedbackReceipt in arguments. Skip history and operation status for this feedback response.";
 const GROK_INLINE_FEEDBACK_MAX_COMMENTS = 8;
 const GROK_RUNNER_RECONNECTING = "grok_runner_reconnecting";
+const RUNNER_RECONNECTING = "runner_reconnecting";
 
 class GrokLateCorrectionPending extends Error {}
 const GROK_PAGED_FEEDBACK_MAX_BYTES = 128 * 1024;
@@ -411,7 +412,7 @@ function createBroker(db: Db) {
     return authorizeExternalBotBinding(queryDb, principal, { requireReady, allowPaused });
   }
 
-  async function authorizeAssignment(principal: McpPrincipal, assignmentId: string, allowSettled = false, queryDb: Db = db) {
+  async function authorizeAssignment(principal: McpPrincipal, assignmentId: string, allowSettled = false, queryDb: Db = db, recordRun = true) {
     const binding = await principalBinding(principal, true, false, queryDb);
     const [a] = await queryDb.select().from(assignments).where(and(eq(assignments.id, assignmentId), eq(assignments.companyId, binding.companyId),
       eq(assignments.bindingId, binding.id), eq(assignments.agentId, binding.agentId), eq(assignments.bindingGeneration, binding.generation)));
@@ -430,7 +431,7 @@ function createBroker(db: Db) {
         ));
         if (!run || !await duetCanReadRun(queryDb, binding, run)) throw fail("This task is no longer available.");
       }
-      recordAuthorizedAgentMcpRun(a.runId);
+      if (recordRun) recordAuthorizedAgentMcpRun(a.runId);
       return { binding, assignment: a };
     }
     const [snapshot] = await queryDb.select({
@@ -462,7 +463,7 @@ function createBroker(db: Db) {
       : issue.assigneeAgentId === a.agentId && [issue.checkoutRunId, issue.executionRunId].includes(run.id));
     const now = new Date();
     const ownsController = controllerGeneration === a.controllerGeneration && leaseExpiresAt && leaseExpiresAt > now;
-    const reconnecting = !ownsController && binding.providerKind === "grok_bot" && snapshot.resultId === null &&
+    const reconnecting = !ownsController && snapshot.resultId === null &&
       snapshot.failureCode === null && !run.errorCode && snapshot.coordinatorIssueId === issue?.id &&
       (a.status === "accepted" || a.acceptBy > now) && isExternalRunnerControllerHandoff({
         assignmentControllerGeneration: a.controllerGeneration, controllerGeneration, leaseExpiresAt, now,
@@ -470,24 +471,29 @@ function createBroker(db: Db) {
         lastRecoveryDisposition: snapshot.lastRecoveryDisposition, lastRecoveryAt: snapshot.lastRecoveryAt,
       });
     if (run.status !== "running" || run.runtimeMode !== "native" || run.nativeSessionId !== a.normalizedSessionId
-        || !ownsTask || (!ownsController && !reconnecting)
+        || !ownsTask || assignmentStopRequested(run.resultJson) || (!ownsController && !reconnecting)
         || (binding.providerKind === "claude_duet" && !await duetCanReadRun(queryDb, binding, run))
         || ["terminal_failure", "turn_stopping", "turn_stopped"].includes(run.nativePhase ?? "")
         || companyStatus !== "active" || ["paused", "terminated", "pending_approval"].includes(agentStatus)
         || await budgetServiceInTransaction(queryDb).getInvocationBlock(a.companyId, a.agentId, { issueId: run.nativeIssueId })) {
       throw fail("The run no longer owns this task or its execution authority.");
     }
+    // Only read and operation_status interpret this signal. Preserve each provider's write denial.
+    if (reconnecting && binding.providerKind !== "grok_bot") {
+      throw new McpOAuthError("access_denied", "The run no longer owns this task or its execution authority.", 409, RUNNER_RECONNECTING);
+    }
     if (reconnecting) throw new McpOAuthError("temporarily_unavailable",
       "Paperclip is reconnecting this assignment. Wait for the original operation before continuing.", 409, GROK_RUNNER_RECONNECTING);
-    recordAuthorizedAgentMcpRun(run.id);
+    if (recordRun) recordAuthorizedAgentMcpRun(run.id);
     return { binding, assignment: a, issue, run };
   }
 
   async function pendingDotOffer(principal: McpPrincipal, assignmentId: string, queryDb: Db) {
     try {
-      const { assignment } = await authorizeAssignment(principal, assignmentId, false, queryDb);
+      const { assignment } = await authorizeAssignment(principal, assignmentId, false, queryDb, false);
       const now = new Date();
       if (assignment.status !== "offered" || assignment.acceptBy <= now || assignment.expiresAt <= now) return {};
+      recordAuthorizedAgentMcpRun(assignment.runId);
       return { pendingOffer: {
         assignmentId, revision: assignment.revision, acceptByUnixMs: assignment.acceptBy.getTime(),
         nextAction: "Call paperclip_dot_read with this assignmentId. If still offered, call paperclip_dot_accept before acceptByUnixMs. Reuse the same UUID requestId on retry.",
@@ -1920,11 +1926,14 @@ export function createDotRunnerMcpTools(
       return { ...definition, schema: workSchema.extend({ ...offerOption, receiptOnly: z.literal(true).optional() }),
         description: `${definition.description} Set receiptOnly to true to check a matching request without admitting work. ${GROK_INTAKE_PICKUP_INSTRUCTIONS}` };
     }
+    if (definition.name === "paperclip_grok_accept") {
+      return { ...definition, description: "Accept offered work before using task tools. An advertised replyCall accepts a self-contained text reply itself. Never accept twice. Reuse requestId on retry." };
+    }
     if (definition.name === "paperclip_grok_finish") {
       return { ...definition, description: `${GROK_FINISH_INSTRUCTIONS} ${GROK_BLOCKED_COMPLETION_INSTRUCTIONS}`, schema: grokFinish };
     }
     if (definition.name === "paperclip_grok_tool") {
-      return { ...definition, description: definition.description +
+      return { ...definition, description: `${toolUsage} Follow the current completionInstructions.` +
         ` For an offered compact operator chat use the advertised replyCall with name "${GROK_ACCEPT_AND_REPLY}" for a self-contained answer only. Set arguments.summary and confirm all criteria with satisfiedContract. Follow nextCursor with arguments.feedbackCursor until complete. For inline corrections revise summary and echo arguments.feedbackReceipt on the same call. The legacy {acceptRequestId, reportRequestId, report} form remains available. For separately accepted chat use "${GROK_REPORT_AND_FINISH}". Use normal operations for other work. Check pending or lost responses by request ID. Never retry with new IDs.` };
     }
     return definition;
@@ -1970,22 +1979,6 @@ export function createDotRunnerMcpTools(
         return { outcome: "completed", result: receipt };
       }
       const input = definition.schema.parse(raw) as Record<string, unknown>;
-      if (name === "paperclip_grok_read" || name === "paperclip_grok_operation_status") {
-        const assignmentId = String(input.assignmentId);
-        try {
-          const result = name === "paperclip_grok_read"
-            ? await broker.read(principal, assignmentId)
-            : await broker.operationStatus(principal, assignmentId, String(input.requestId));
-          return { outcome: "completed", result };
-        } catch (error) {
-          if (!(error instanceof McpOAuthError) || error.reason !== GROK_RUNNER_RECONNECTING) throw error;
-          return { outcome: "completed", result: {
-            status: "pending", phase: "reconnecting", retryAfterMs: 5000,
-            message: "Paperclip is reconnecting this assignment. Wait 5 seconds and repeat this same call with the same IDs. " +
-              "Do not start new work, repeat a write, check history or accept again. Continue only after confirmation.",
-          } };
-        }
-      }
       if (name === "paperclip_grok_accept") {
         return { outcome: "completed", result: await broker.grokAccept(principal, String(input.assignmentId), String(input.requestId)) };
       }
@@ -2018,6 +2011,23 @@ export function createDotRunnerMcpTools(
         return { outcome: "completed", result: { ...receipt, instruction: duetPickupInstruction(receipt) } };
       }
       name = name.replace(/^paperclip_(grok|duet)_/, "paperclip_dot_");
+      if (name === "paperclip_dot_read" || name === "paperclip_dot_operation_status") {
+        const assignmentId = String(input.assignmentId);
+        try {
+          const result = name === "paperclip_dot_read"
+            ? await broker.read(principal, assignmentId)
+            : await broker.operationStatus(principal, assignmentId, String(input.requestId));
+          return { outcome: "completed", result };
+        } catch (error) {
+          if (!(error instanceof McpOAuthError) ||
+              (error.reason !== GROK_RUNNER_RECONNECTING && error.reason !== RUNNER_RECONNECTING)) throw error;
+          return { outcome: "completed", result: {
+            status: "pending", phase: "reconnecting", retryAfterMs: 5000,
+            message: "Paperclip is reconnecting this assignment. Wait 5 seconds and repeat this same call with the same IDs. " +
+              "Do not start new work, repeat a write, check history or accept again. Continue only after confirmation.",
+          } };
+        }
+      }
       let result: unknown;
       if (name === "paperclip_dot_set_avatar") result = await broker.setAvatar(principal, setAgentAvatarSchema.parse(input));
       else if (name === "paperclip_dot_capabilities") {
@@ -2048,9 +2058,7 @@ export function createDotRunnerMcpTools(
       else if (name === "paperclip_dot_tasks") result = await broker.tasks(principal, input.after ? String(input.after) : null);
       else if (name === "paperclip_dot_pair") result = await broker.pair(principal, String(input.pairingCode));
       else if (name === "paperclip_dot_inbox") result = await broker.mailbox(principal, Number(input.after));
-      else if (name === "paperclip_dot_read") result = await broker.read(principal, String(input.assignmentId));
       else if (name === "paperclip_dot_confirm_event") result = await broker.confirmChallenge(principal, String(input.challenge));
-      else if (name === "paperclip_dot_operation_status") result = await broker.operationStatus(principal, String(input.assignmentId), String(input.requestId));
       else if (name === "paperclip_dot_control_ack") result = await broker.controlAck(principal, String(input.assignmentId), String(input.requestId));
       else if (name === "paperclip_dot_read_feedback") result = await broker.readDotFeedback(principal, String(input.assignmentId), String(input.commentId), input.cursor as string | undefined);
       else {
