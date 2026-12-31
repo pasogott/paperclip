@@ -58,14 +58,20 @@ for request routing and qualification across providers.
 If the default computer cannot run Dot, an invitation uses the active managed
 Runner sandbox when one is available. This choice applies to the invited agent.
 
-The setup prompt asks Dot to handle routine text replies to your direct Paperclip
-chat messages in the same chat. This includes checking task status, assignees,
-or comment counts when you ask and Dot already has access. If Dot needs to confirm
-that instruction, it can ask during setup. For an existing connection, give the
-same instruction directly in your Dot conversation. When the pairing operator
-sends a text-only message directly in their Paperclip chat with Dot, the
-assignment's `directChatReply` field verifies the sender and reply destination.
-Approval requirements for tools and governed actions still apply.
+Send the full setup prompt to your Dot. It gives Dot standing instructions to
+reply to your routine text requests in the same Paperclip chat and to check task
+status, assignees, or comment counts there when asked, using its current read
+access. When the pairing operator sends a text-only message directly in their
+Paperclip chat with Dot, the assignment's `directChatReply` field verifies the
+sender and reply destination. Dot can still ask for approval in ChatGPT for a
+specific task lookup. Review that request in the connected Dot conversation.
+If setup only covered routine replies, the person who paired Dot can open
+**Harness / Runtime → Task lookups in chat** while the connection is ready
+and idle. Choose **Copy chat instructions**, review the text and paste it into
+the existing Dot conversation in ChatGPT. Dot checks that the instructions
+match the current pairing. They apply to future requests and contain no
+pairing code. Review any approval request in ChatGPT before sending the next
+question in Paperclip.
 
 Only the operator's one-use pairing code is displayed. OAuth tokens and callback
 signing secrets stay on the server and never enter the Runner descriptor,

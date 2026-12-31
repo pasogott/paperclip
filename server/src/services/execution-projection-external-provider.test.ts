@@ -11,6 +11,7 @@ import { activityService } from "./activity.js";
 import { meterDatabaseStatements } from "../__tests__/helpers/database-statement-meter.js";
 import { instanceSettingsService } from "./instance-settings.js";
 import { accessService } from "./access.js";
+import { requestedRunCancellation } from "./run-cancellation.js";
 
 const support = await getEmbeddedPostgresTestSupport();
 const now = new Date("2026-10-13T18:36:00Z");
@@ -107,6 +108,44 @@ const now = new Date("2026-10-13T18:36:00Z");
     expect(await projectAt(1)).toMatchObject({ phase: "reconnecting", label: "Confirming execution" });
     await db.update(heartbeatRuns).set({ status: "cancelled", finishedAt: new Date(cutoff + 2) }).where(eq(heartbeatRuns.id, runId));
     expect(await projectAt(2)).toMatchObject({ phase: "failed", label: "Cancelled", canStop: false });
+  });
+
+  it.each(["queued", "collected", "offered", "accepted", "fenced", "revoked", "preparing", "finishing", "queued revoked"] as const)(
+    "hides %s Duet pickup after a recorded Stop before settlement", async state => {
+    await instanceSettingsService(db).updateExperimental({ enableClaudeDuet: true });
+    const offer = await readyDuet();
+    const { companyId, agentId, assignmentId } = offer;
+    const queued = state === "queued" || state === "collected" || state === "queued revoked";
+    const runId = queued ? randomUUID() : offer.runId;
+    if (queued) {
+      const issueId = randomUUID();
+      await db.insert(issues).values({ id: issueId, companyId, title: "Waiting for Duet", assigneeAgentId: agentId });
+      await db.insert(heartbeatRuns).values({ id: runId, companyId, agentId, issueId, status: "queued", contextSnapshot: { issueId } });
+    } else if (state === "accepted" || state === "revoked" || state === "finishing") {
+      await db.update(dotRunnerAssignments).set({ status: "accepted", acceptedAt: now }).where(eq(dotRunnerAssignments.id, assignmentId));
+    } else if (state === "preparing") {
+      await db.delete(dotRunnerAssignments).where(eq(dotRunnerAssignments.id, assignmentId));
+    }
+    const read = async () => (await executionProjectionsForRuns(db, companyId, [runId], now)).get(runId);
+    expect(await read()).toMatchObject(["accepted", "revoked", "preparing", "finishing"].includes(state) ? { phase: "working" } : { manualPickup: "claude_duet" });
+    if (state === "collected") await db.insert(dotMailboxItems).values({
+      bindingId: offer.bindingId, bindingGeneration: 1, companyId, kind: "pickup",
+      sourceEventId: `duet-pickup:${runId}`, references: { runId },
+    });
+    if (state === "finishing") await db.update(heartbeatRuns).set({ executionControlDeadlineAt: new Date(now.getTime() + 10_000) })
+      .where(eq(heartbeatRuns.id, runId));
+    if (state === "revoked" || state === "queued revoked") await db.update(dotAgentBindings).set({ generation: 2, revokedAt: now, status: "revoked" })
+      .where(eq(dotAgentBindings.id, offer.bindingId));
+    if (state === "fenced" || state === "revoked") await db.update(dotRunnerAssignments).set({ status: "fenced" }).where(eq(dotRunnerAssignments.id, assignmentId));
+    const cancellation = requestedRunCancellation({ cancelledByUserId: offer.userId }, "Stop");
+    await db.update(heartbeatRuns).set({ resultJson: { cancellation: { ...cancellation, recordedAt: now.toISOString() } } })
+      .where(eq(heartbeatRuns.id, runId));
+    const stopped = await read();
+    expect(stopped?.manualPickup).toBeUndefined();
+    expect(stopped?.manualPickupExpiresAt).toBeUndefined();
+    expect(stopped).toMatchObject({ phase: "finishing", cause: "duet_stopping", label: "Stopping in Paperclip", canStop: false,
+      nextAction: expect.stringContaining("Check Claude Duet") });
+    if (queued && state !== "queued revoked") expect((await offer.project()).get(offer.runId)?.manualPickup).toBe("claude_duet");
   });
 
   it("keeps accepted Duet work running after its acceptance deadline", async () => {
@@ -281,7 +320,10 @@ const now = new Date("2026-10-13T18:36:00Z");
       lastConfirmedActivityAt: now.toISOString(), canStop: true };
     expect(await read(now)).toMatchObject(waiting);
     const next = new Date(now.getTime() + 15_000);
-    expect(await read(next)).toMatchObject({ ...waiting, cause: "muse_receiver_wait", label: "No recent Muse detector check" });
+    expect(await read(next)).toMatchObject({
+      ...waiting, cause: "muse_receiver_wait", label: "No recent Muse detector check",
+      nextAction: expect.stringContaining("detector in Muse"),
+    });
     await persist(next);
     expect(await read(new Date(next.getTime() + 15_000))).toMatchObject(waiting);
     const accepted = new Date(now.getTime() + 45_000);
@@ -396,6 +438,20 @@ const now = new Date("2026-10-13T18:36:00Z");
       await db.update(heartbeatRuns).set({ errorCode: "test_existing_wait" }).where(eq(heartbeatRuns.id, staleRun));
       expect((await executionProjectionsForRuns(reader, companyId, [staleRun], now)).get(staleRun))
         .toMatchObject({ phase: "queued", cause: "test_existing_wait", canStop: true });
+
+      const [waiting] = await db.update(heartbeatRuns).set({ errorCode: null }).where(eq(heartbeatRuns.id, staleRun))
+        .returning({ agentId: heartbeatRuns.agentId });
+      await db.insert(heartbeatRuns).values({ companyId, agentId: waiting.agentId, status: "running", startedAt: now });
+      const projectBusy = async () => (await executionProjectionsForRuns(reader, companyId, [staleRun], now)).get(staleRun);
+      const blocked = await projectBusy();
+      expect(blocked).toMatchObject({ phase: "queued", cause: "muse_receiver_wait", canStop: true });
+      expect(blocked?.agentQueue).toBeUndefined();
+      expect(blocked?.nextAction).toContain("detector");
+
+      await db.update(museAgentBindings).set({ receiverContactAt: now }).where(eq(museAgentBindings.id, stale));
+      expect(await projectBusy()).toMatchObject({
+        phase: "queued", cause: "agent_at_capacity", agentQueue: { runningCount: 1, position: 1 }, canStop: true,
+      });
     } finally {
       meter.uninstall();
       await reader.$client.end({ timeout: 1 });
