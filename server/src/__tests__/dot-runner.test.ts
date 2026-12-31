@@ -89,6 +89,11 @@ describe("durable Dot Runner integration", () => {
       const unboundId = randomUUID();
       const denied = await client.send("paperclip_dot_accept", { assignmentId: unboundId, requestId: randomUUID() });
       expect(denied.body.result).toMatchObject({ isError: true });
+      const page = await client("paperclip_dot_inbox", { after: 0 });
+      expect(page.pendingOffer).toMatchObject({ assignmentId });
+      expect(page.pendingOffer).not.toHaveProperty("assignment");
+      const retry = await client("paperclip_dot_inbox", { after: page.nextCursor, includeAssignment: true });
+      expect(retry).toMatchObject({ items: [], pendingOffer: { assignment: { assignmentId, status: "offered" } } });
       expect(await client("paperclip_dot_read", { assignmentId })).toMatchObject({ status: "offered" });
 
       const observe = async (requestId: string, state: Record<string, unknown>) => vi.waitFor(async () => {
@@ -99,6 +104,7 @@ describe("durable Dot Runner integration", () => {
       const acceptId = randomUUID();
       const accepted = await client("paperclip_dot_accept", { assignmentId, requestId: acceptId });
       if (accepted.status !== "accepted") await observe(acceptId, { status: "accepted" });
+      expect(await client("paperclip_dot_read", { assignmentId })).toMatchObject({ status: "accepted" });
       const reading = client("paperclip_dot_tool", { assignmentId, requestId: readId, name: "get_task", arguments: { taskId } });
       try {
         await heldRead.waitForForward();
@@ -116,12 +122,13 @@ describe("durable Dot Runner integration", () => {
 
       const spans = exporter.getFinishedSpans().filter(span => span.name === "mcp.agent.call");
       const entries = (tool: string) => spans.filter(span => span.attributes["paperclip.mcp.tool"] === `paperclip_dot_${tool}`);
-      expect(entries("read").map(span => span.attributes)).toEqual([{
+      expect(entries("read").map(span => span.attributes)).toEqual(["offered", "accepted"].map(status => ({
         "paperclip.mcp.tool": "paperclip_dot_read",
         "paperclip.mcp.agent_hash": agentHash,
         "paperclip.task.run.run_id": runHash,
         "paperclip.mcp.outcome": "completed",
-      }]);
+        "paperclip.mcp.read_status": status,
+      })));
       expect(entries("accept")).toMatchObject([
         { attributes: {
           "paperclip.mcp.tool": "paperclip_dot_accept", "paperclip.mcp.agent_hash": agentHash, "paperclip.mcp.outcome": "rejected",
@@ -142,7 +149,12 @@ describe("durable Dot Runner integration", () => {
         }),
         status: { code: 0 },
       })]));
-      expect(entries("inbox")[0]?.attributes["paperclip.task.run.run_id"]).toBeUndefined();
+      const inbox = { "paperclip.mcp.tool": "paperclip_dot_inbox", "paperclip.mcp.agent_hash": agentHash, "paperclip.mcp.outcome": "completed" };
+      expect(entries("inbox").map(span => span.attributes)).toEqual([
+        { ...inbox, "paperclip.task.run.run_id": runHash, "paperclip.mcp.include_assignment": false, "paperclip.mcp.inbox_offer": "reference" },
+        { ...inbox, "paperclip.task.run.run_id": runHash, "paperclip.mcp.include_assignment": true, "paperclip.mcp.inbox_offer": "inline" },
+        { ...inbox, "paperclip.mcp.include_assignment": false, "paperclip.mcp.inbox_offer": "none" },
+      ]);
       expect(spans.every(span => !span.parentSpanContext && !span.events.length)).toBe(true);
       expect(JSON.stringify(spans.map(span => span.attributes))).not.toContain(unboundId);
 
@@ -675,14 +687,37 @@ describe("durable Dot Runner integration", () => {
     try {
       const read = () => f.broker.read(f.principal, assignment.id);
       const direct = await read();
+      const inbox = (after = 0, includeAssignment = true) =>
+        grokTestClient(f)("paperclip_dot_inbox", { after, includeAssignment });
+      const expectReferenceOnly = async () => {
+        const page = await inbox();
+        expect(page.pendingOffer).toMatchObject({ assignmentId: assignment.id });
+        expect(page.pendingOffer).not.toHaveProperty("assignment");
+        expect(JSON.stringify(page)).not.toContain(message!.body);
+      };
       expect(direct).toMatchObject({
         requestOrigin: "paperclip",
         directChatReply: { sender: "pairing_operator", destination: "same_paperclip_chat" },
         assignmentInstructions: expect.stringContaining("without asking the sender again"),
       });
+      const toolPrefix = provider === "grok_bot" ? "paperclip_grok" : "paperclip_dot";
+      const inboxTool = (await createDotRunnerMcpTools(db).listTools(f.principal))
+        .find(tool => tool.name === `${toolPrefix}_inbox`);
       if (provider === "grok_bot") {
+        expect(inboxTool?.inputSchema.properties).not.toHaveProperty("includeAssignment");
         expect(direct.assignmentInstructions).toContain("Do not post a separate reply");
       } else {
+        expect(inboxTool?.inputSchema.properties).toHaveProperty("includeAssignment.type", "boolean");
+        const legacy = await grokTestClient(f)("paperclip_dot_inbox", { after: 0 });
+        expect(await inbox(0, false)).toEqual(legacy);
+        expect(legacy.pendingOffer).not.toHaveProperty("assignment");
+        const first = await inbox();
+        const retry = await inbox(first.nextCursor);
+        expect(first.items).toEqual(legacy.items);
+        expect(JSON.stringify(first.items)).not.toContain(message!.body);
+        expect(first.pendingOffer.assignment).toEqual(JSON.parse(JSON.stringify(direct)));
+        expect(retry).toMatchObject({ items: [], nextCursor: first.nextCursor, pendingOffer: first.pendingOffer });
+        expect(await db.select().from(dotRunnerOperations).where(eq(dotRunnerOperations.assignmentId, assignment.id))).toEqual([]);
         expect(direct.assignmentInstructions).not.toMatch(/read_current_wake_comments|get_task_history/);
         expect(direct).toMatchObject({
           currentMessage: { id: message!.id, text: message!.body }, tools: immediate, deferredToolIds: deferred,
@@ -737,6 +772,7 @@ describe("durable Dot Runner integration", () => {
         expect(redacted).not.toHaveProperty("deferredToolIds");
         expect(redacted).not.toHaveProperty("currentMessage");
         expect(JSON.stringify(redacted)).not.toContain(message!.body);
+        await expectReferenceOnly();
         await setProjection({ ...projection, tools: exactTools });
         for (const extra of [{ fallbackFetchNeeded: true }, { recovery: { attemptCount: 1 } }, { commentIds: [randomUUID()] }]) {
           await db.update(heartbeatRuns).set({ contextSnapshot: { ...context, paperclipWake: { ...context.paperclipWake, ...extra } } })
@@ -745,18 +781,22 @@ describe("durable Dot Runner integration", () => {
           expect(fallback.tools).toEqual(exactTools);
           expect(fallback).not.toHaveProperty("toolUsageInstructions");
           expect(fallback).not.toHaveProperty("currentMessage");
+          await expectReferenceOnly();
         }
         await setProjection(projection);
         await db.update(heartbeatRuns).set({ contextSnapshot: context }).where(eq(heartbeatRuns.id, run.id));
         await db.update(issues).set({ reviewPolicy: "human_only" }).where(eq(issues.id, chat!.id));
         expect((await read()).tools).toEqual(tools);
+        await expectReferenceOnly();
         await db.update(issues).set({ reviewPolicy: chat!.reviewPolicy }).where(eq(issues.id, chat!.id));
         await db.update(issueComments).set({ kvLabels: { mode: "structured" } }).where(eq(issueComments.id, message!.id));
         expect((await read()).tools).toEqual(tools);
+        await expectReferenceOnly();
         await db.update(issueComments).set({ kvLabels: {} }).where(eq(issueComments.id, message!.id));
       }
       await db.update(issueComments).set({ authorUserId: randomUUID() }).where(eq(issueComments.id, message!.id));
       const otherSender = await read();
+      if (provider === "openai_dot") await expectReferenceOnly();
       expect(otherSender).not.toHaveProperty("directChatReply");
       expect(otherSender).not.toHaveProperty("deferredToolIds");
       expect(otherSender).not.toHaveProperty("currentMessage");
@@ -779,6 +819,7 @@ describe("durable Dot Runner integration", () => {
         companyId: f.company.id, issueId: chat!.id, assetId: asset!.id, issueCommentId: message!.id,
       });
       expect(await read()).not.toHaveProperty("directChatReply");
+      if (provider === "openai_dot") await expectReferenceOnly();
     } finally { if (provider === "openai_dot") await f.events.unsubscribe(f.principal, f.subscription); await f.events.stop(); }
   }, 30000);
 
@@ -1441,7 +1482,7 @@ describe("durable Dot Runner integration", () => {
     let now = Date.now();
     const { f, run, assignment, issueId } = await liveOffer({ now: () => now });
     const call = grokTestClient(f);
-    const drain = (after = 0) => call("paperclip_dot_inbox", { after });
+    const drain = (after = 0) => call("paperclip_dot_inbox", { after, includeAssignment: true });
     const assignmentId = assignment.id;
     await f.tickDotEvents();
     const first = await drain();
@@ -1493,7 +1534,7 @@ describe("durable Dot Runner integration", () => {
   it("drains Dot correction pages before surfacing the current offer and preserves the cursor on pause", async () => {
     const { f, assignment } = await liveOffer();
     const first = await f.broker.mailbox(f.principal);
-    const drain = (after: number) => f.broker.mailbox(f.principal, after);
+    const drain = (after: number) => f.broker.mailbox(f.principal, after, true);
     const corrections = await db.insert(dotMailboxItems).values(Array.from({ length: 51 }, () => ({
       companyId: f.company.id, bindingId: f.snapshot.bindingId, bindingGeneration: f.snapshot.bindingGeneration,
       assignmentId: assignment.id, kind: "follow_up" as const, sourceEventId: randomUUID(), references: { commentId: randomUUID() },
@@ -1514,7 +1555,7 @@ describe("durable Dot Runner integration", () => {
   it("hides a Dot offer when task, run, grant, generation or deadline authority changes", async () => {
     const { f, assignment, run, issueId } = await liveOffer();
     const { nextCursor } = await f.broker.mailbox(f.principal);
-    const drain = () => f.broker.mailbox(f.principal, nextCursor);
+    const drain = () => f.broker.mailbox(f.principal, nextCursor, true);
     const hidden = async () => expect(await drain()).not.toHaveProperty("pendingOffer");
     const target = eq(dotRunnerAssignments.id, assignment.id);
     expect(await drain()).toMatchObject({ pendingOffer: { assignmentId: assignment.id } });
@@ -2789,7 +2830,7 @@ describe("durable Dot Runner integration", () => {
         });
         const inbox = () => broker.mailbox(principal, 0);
         expect(await inbox()).toMatchObject({ pendingPickup: null });
-        await expect(broker.collectDuetWork(principal, reset!.id)).rejects.toThrow("Check the current Claude Duet inbox");
+        await expect(broker.collectDuetWork(principal, reset!.id)).rejects.toThrow("This run is unavailable");
         const next = await send("What is six plus two?");
         if (busy) {
           await db.update(heartbeatRuns).set({ status: "succeeded", finishedAt: new Date() }).where(eq(heartbeatRuns.id, busy.id));
@@ -3154,6 +3195,32 @@ describe("durable Dot Runner integration", () => {
       expect(await issueService(db).getById(issueId)).toMatchObject({ status: "in_review", assigneeAgentId: f.agent.id });
       const projections = await executionProjectionsForRuns(db, f.company.id, [assignment.runId]);
       expect(projections.get(assignment.runId)).toMatchObject({ phase: "waiting_for_answer" });
+
+      await boardChat(f, issueId).respond(interactionId, [{ questionId: question.id, optionIds: ["defer"] }]);
+      const { pendingPickup } = await call("paperclip_duet_inbox", {});
+      expect(pendingPickup).toEqual({ runId: expect.any(String) });
+      expect(pendingPickup.runId).not.toBe(assignment.runId);
+      const old = await call("paperclip_duet_pick_up", { runId: assignment.runId });
+      expect(old).toMatchObject({ runId: assignment.runId, status: "succeeded", assignment: null });
+      const unavailable = await call.send("paperclip_duet_pick_up", { runId: randomUUID() });
+      expect(unavailable.body.result.content[0].text).toMatch(/original task or chat/i);
+      expect(unavailable.body.result.content[0].text).not.toMatch(/inbox/i);
+      expect(old.instruction).toContain("its own pickup prompt");
+      expect((await call("paperclip_duet_inbox", {})).pendingPickup).toEqual(pendingPickup);
+      expect(await heartbeat.getRun(pendingPickup.runId)).toMatchObject({ status: "queued", startedAt: null });
+      const updates: unknown[] = [];
+      const unsubscribe = subscribeCompanyLiveEvents(f.company.id, event => {
+        if (event.type === "heartbeat.run.progress" && event.payload.executionProjectionChanged) updates.push(event.payload);
+      });
+      try {
+        await db.transaction(async tx => {
+          const receipt = await pickUpDuetRun(tx as unknown as typeof db, f.principal, pendingPickup.runId);
+          expect(receipt.newlyCollected).toBe(true);
+          expect(updates).toHaveLength(0);
+        });
+        expect(await pickUpDuetRun(db, f.principal, pendingPickup.runId)).toMatchObject({ newlyCollected: false });
+        expect(updates).toEqual([{ issueId, agentId: f.agent.id, runId: pendingPickup.runId, executionProjectionChanged: true }]);
+      } finally { unsubscribe(); }
     } finally { await close(); }
   }, 70_000);
 
@@ -3200,7 +3267,7 @@ describe("durable Dot Runner integration", () => {
     } finally { await close(); }
   }, 70_000);
 
-  it.each(["one call", "pending with correction", "late correction", "lost response", "Stop", "managed task"] as const)(
+  it.each(["one call", "inbox offer", "pending with correction", "late correction", "lost response", "Stop", "managed task"] as const)(
     "handles an inline Dot reply through MCP and Runner (%s)",
     async scenario => {
       const reportRequestId = randomUUID();
@@ -3229,6 +3296,10 @@ describe("durable Dot Runner integration", () => {
               privacyRootIssueId: privateTaskId, createdByUserId: privateOwnerId, responsibleUserId: privateOwnerId },
             { id: foreignTaskId, companyId: foreignCompanyId, identifier: `${foreignPrefix}-42`, title: "Foreign arithmetic" },
           ]);
+          await db.insert(issueComments).values([
+            ...Array.from({ length: 12 }, (_, i) => ({ companyId: company.id, issueId: taskId, authorUserId: userId, body: `Reply ${i}` })),
+            { companyId: company.id, issueId: taskId, authorUserId: userId, body: "", deletedAt: new Date() },
+          ]);
           for (const [reportTaskId, body, createdByUserId] of [
             [taskId, "Eleven.", userId], [privateTaskId, "Private report.", privateOwnerId], [foreignTaskId, "Foreign report.", null],
           ] as const) {
@@ -3238,7 +3309,7 @@ describe("durable Dot Runner integration", () => {
           }
           return `Read the saved report on task ${identifier} and reply with its result.`;
         } : "Reply with ten plus one.", scenario === "managed task" ? "task" : "paperclip",
-          undefined, false, false, 25_000, holdReport ? held.install : undefined);
+          undefined, scenario === "inbox offer", false, 25_000, holdReport ? held.install : undefined);
       const requestId = randomUUID();
       const input = (summary: string, feedbackReceipts?: string[]) => ({
         assignmentId, requestId, reportRequestId, feedbackReceipts,
@@ -3359,6 +3430,7 @@ describe("durable Dot Runner integration", () => {
         const acceptRequestId = randomUUID();
         const accepted = await call("paperclip_dot_accept", { assignmentId, requestId: acceptRequestId });
         if (accepted.status !== "accepted") await receipt(acceptRequestId, { status: "accepted" });
+        if (scenario === "inbox offer") expect(await call("paperclip_dot_inbox", { after: 0, includeAssignment: true })).not.toHaveProperty("pendingOffer");
         const projected = assignment.projection.tools as Array<{ operationId: string }>;
         expect(projected).toContainEqual(expect.objectContaining({ operationId: "read_current_wake_comments" }));
         const catalog = projected.filter(tool => tool.operationId !== "read_current_wake_comments");
@@ -3397,7 +3469,7 @@ describe("durable Dot Runner integration", () => {
           const documentBefore = await sourceDocument();
           const lookupId = randomUUID();
           const lookup = await invoke("get_task", { taskId: identifier }, lookupId);
-          expect(lookup).toMatchObject({ ok: true, data: { id: taskId, identifier, status: "done" } });
+          expect(lookup).toMatchObject({ ok: true, data: { id: taskId, identifier, status: "done", commentCount: 12 } });
           expect(await invoke("read_task_document", { taskId: identifier, key: "report" }))
             .toMatchObject({ ok: true, data: { key: "report", body: "Eleven.", latestRevisionId: documentBefore?.latestRevisionId } });
           expect(await invoke("get_task", { taskId: identifier }, lookupId)).toEqual(lookup);
@@ -3413,7 +3485,7 @@ describe("durable Dot Runner integration", () => {
           expect(await invoke("get_task", { taskId })).toEqual(lookup);
           expect(await sourceTask()).toEqual(taskBefore);
           expect(await sourceDocument()).toEqual(documentBefore);
-          expect(await db.select().from(issueComments).where(eq(issueComments.issueId, taskId))).toHaveLength(0);
+          expect(await db.select().from(issueComments).where(eq(issueComments.issueId, taskId))).toHaveLength(13);
           expect(await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.nativeIssueId, taskId))).toHaveLength(0);
           const full = await call.send("paperclip_dot_read", { assignmentId });
           const read = full.body.result;
