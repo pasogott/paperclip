@@ -92,7 +92,11 @@ can call the direct tools immediately after setup. For delegated work, use
 To start a new session, send `/new` by itself in your paired Paperclip chat.
 Paperclip processes the command locally when it reaches the front of the
 queue. If a turn is active, the reset waits for it to finish. Its reply
-stays in the transcript even if it arrives after the command. Paperclip
+stays above **New session** in chat and minichat even if it arrives after
+you send the command. Messages you queue after the command appear below
+the divider once the reset finishes. Minichat lists your messages in send
+order within each session. Open the full chat to see the order the agent
+received a reordered batch or a steering message. Paperclip
 excludes that turn's replies, decisions and document revisions from the
 history it sends automatically for the new session. You can still open
 the saved work. The command does not clear Claude Duet's own conversation.
@@ -141,6 +145,14 @@ with phase `reconnecting` on a read or operation status check. Wait five
 seconds and repeat only that check with the same IDs. Never accept again
 or repeat a write in response to this signal. Stop, loss of access or an
 expired assignment ends the retry.
+
+If a local Paperclip server restarts during Stop, the original Duet
+assignment loses write access immediately. Paperclip checks that the
+previous controller, Runner and its process group have exited before it
+finishes the interrupted Stop. While Paperclip checks, leave the assignment
+stopped. A repeated Stop uses the same cancellation decision. An
+`authority_revoked` receipt confirms that Paperclip closed access to this
+assignment. Check Claude separately for work that may still be running.
 
 When a decision blocks a task, Duet can save a question or human review
 using `request_human_input` with `continuationPolicy: wake_assignee`.
